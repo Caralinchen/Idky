@@ -47,9 +47,15 @@ async function loadSettings(force) {
     }
     return settings;
 }
-async function saveSettings(change) {
-    settings = await call('POST', 'Einstellungen', { ...settings.Own, ...change });
-    paint();
+// Der Reihe nach, sonst überschreibt eine schnelle zweite Änderung die erste.
+let saving = Promise.resolve();
+function saveSettings(change) {
+    const mine = saving.then(async () => {
+        settings = await call('POST', 'Einstellungen', { ...settings.Own, ...change });
+        paint();
+    });
+    saving = mine.catch(() => {});
+    return mine;
 }
 
 const style = el('style');
