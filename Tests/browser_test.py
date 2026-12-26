@@ -155,7 +155,7 @@ with sync_playwright() as p:
         entry.wait_for(timeout=10000)
         shot(size + "-menue")
         entry.click()
-        assert page.locator(".hsDialog input").count() == 6
+        until("Einstellungen", lambda: page.locator(".hsDialog input").count() == 6)
         page.wait_for_timeout(500)
         shot(size + "-einstellungen")
         page.locator(".hsDialog input[data-schalter=Speed]").evaluate("x => x.click()")
