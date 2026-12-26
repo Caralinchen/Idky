@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="de">
+<head><meta charset="utf-8"><title>Hörspiele</title></head>
+<body>
+<div id="HoerspielePage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-button,emby-checkbox">
+    <div data-role="content">
+        <div class="content-primary">
+            <form id="HoerspieleForm">
+                <h2>Hörspiele</h2>
+                <p>Diese Schalter gelten für alle. Jeder Benutzer kann eingeschaltete Funktionen für sich selbst abschalten, unter „Einstellungen → Hörspiele“. Änderungen im Player wirken nach dem Neuladen der Jellyfin-Seite.</p>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label><input is="emby-checkbox" type="checkbox" id="Resume"><span>Weiterhören</span></label>
+                    <div class="fieldDescription">Merkt sich je Benutzer Folge, Stück und Stelle, egal mit welcher Jellyfin-App gehört wird.</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label><input is="emby-checkbox" type="checkbox" id="SortEpisodes"><span>Folgen nach Nummer sortieren</span></label>
+                    <div class="fieldDescription">Liest die Nummer aus dem Ordnernamen und hinterlegt sie als Sortiernamen in Jellyfin. Dateien und angezeigte Namen bleiben gleich. Eigene Sortiernamen bleiben stehen. Ohne Haken verschwinden die vom Plugin gesetzten wieder.</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label><input is="emby-checkbox" type="checkbox" id="NextEpisode"><span>Nächste Folge automatisch abspielen</span></label>
+                    <div class="fieldDescription">Geht in derselben Serie bei der nächsten Nummer weiter.</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label><input is="emby-checkbox" type="checkbox" id="SkipButtons"><span>30 Sekunden vor und zurück</span></label>
+                    <div class="fieldDescription">Springt auch ins vorige oder nächste Stück.</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label><input is="emby-checkbox" type="checkbox" id="SleepTimer"><span>Einschlaf-Timer</span></label>
+                    <div class="fieldDescription">Hält nach einer Zeit oder am Ende der Folge an.</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label><input is="emby-checkbox" type="checkbox" id="Speed"><span>Tempo</span></label>
+                    <div class="fieldDescription">Gilt nur für Hörspiele, Musik läuft normal.</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label><input is="emby-checkbox" type="checkbox" id="ContinuePlaylist"><span>Playlist „Weiterhören“</span></label>
+                    <div class="fieldDescription">Für Apps mit eigener Oberfläche, etwa auf dem Fire TV. Jeder Benutzer bekommt eine eigene, private Playlist. Sie beginnt beim zuletzt gehörten Stück. Braucht „Weiterhören“.</div>
+                </div>
+                <h3>Bibliotheken mit Hörspielen</h3>
+                <div id="HoerspieleBibliotheken"></div>
+                <button is="emby-button" type="submit" class="raised button-submit block"><span>Speichern</span></button>
+            </form>
+        </div>
+    </div>
+    <script type="text/javascript">
+        (function () {
+            var id = 'b7a4f0de-2c51-4d0e-8f3a-6e19c5d27b48';
+            var fields = ['Resume', 'SortEpisodes', 'NextEpisode', 'SkipButtons', 'SleepTimer', 'Speed', 'ContinuePlaylist'];
+            var page = document.querySelector('#HoerspielePage');
+            var box = page.querySelector('#HoerspieleBibliotheken');
+            page.addEventListener('pageshow', function () {
+                Dashboard.showLoadingMsg();
+                Promise.all([ApiClient.getPluginConfiguration(id), ApiClient.getJSON(ApiClient.getUrl('Library/VirtualFolders'))]).then(function (r) {
+                    var chosen = r[0].Libraries || [];
+                    fields.forEach(function (f) { page.querySelector('#' + f).checked = r[0][f]; });
+                    box.innerHTML = '';
+                    r[1].filter(function (l) { return l.CollectionType === 'music'; }).forEach(function (l) {
+                        var row = document.createElement('div');
+                        row.className = 'checkboxContainer';
+                        row.innerHTML = '<label><input is="emby-checkbox" type="checkbox"><span></span></label>';
+                        row.querySelector('span').textContent = l.Name;
+                        var input = row.querySelector('input');
+                        input.dataset.name = l.Name;
+                        input.checked = chosen.length ? chosen.indexOf(l.Name) >= 0 : /h(ö|oe|o\u0308)r(spiel|buch|büch)|audio ?(book|drama)/i.test(l.Name);
+                        box.appendChild(row);
+                    });
+                    Dashboard.hideLoadingMsg();
+                });
+            });
+            page.querySelector('#HoerspieleForm').addEventListener('submit', function (e) {
+                e.preventDefault();
+                Dashboard.showLoadingMsg();
+                ApiClient.getPluginConfiguration(id).then(function (config) {
+                    fields.forEach(function (f) { config[f] = page.querySelector('#' + f).checked; });
+                    config.Libraries = Array.prototype.filter.call(box.querySelectorAll('input'), function (i) { return i.checked; }).map(function (i) { return i.dataset.name; });
+                    ApiClient.updatePluginConfiguration(id, config).then(Dashboard.processPluginConfigurationUpdateResult);
+                });
+                return false;
+            });
+        })();
+    </script>
+</div>
+</body>
+</html>

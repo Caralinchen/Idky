@@ -1,0 +1,174 @@
+"""Hört in der echten Jellyfin-Oberfläche und prüft alle Ergänzungen, am PC und in Handygröße."""
+import json, os, time, urllib.parse, urllib.request
+from playwright.sync_api import sync_playwright
+
+URL = "http://localhost:8096"
+os.makedirs("dist/bilder", exist_ok=True)
+
+def call(path, body=None, token=None, method=None):
+    auth = 'MediaBrowser Client="Test", Device="CI", DeviceId="ci3", Version="1"' + (f', Token="{token}"' if token else "")
+    request = urllib.request.Request(f"{URL}/{path}", None if body is None else json.dumps(body).encode(), {"Authorization": auth, "Content-Type": "application/json"}, method=method)
+    raw = urllib.request.urlopen(request).read()
+    return json.loads(raw) if raw else None
+
+login = call("Users/AuthenticateByName", {"Username": "hoerer", "Pw": "hoerer-nur-ci"})
+token, server, me = login["AccessToken"], login["ServerId"], login["User"]["Id"]
+assert not login["User"]["Policy"]["IsAdministrator"]
+own = call("Hoerspiele/Einstellungen", token=token)["Own"]
+call("Hoerspiele/Einstellungen", {**own, "SleepTimer": True, "Rate": 1}, token)
+albums = {a["Name"]: a["Id"] for a in call(f"Items?userId={me}&recursive=true&includeItemTypes=MusicAlbum", token=token)["Items"]}
+DIEB, BOOT, UHREN = albums["Krimikiste 2: Der leise Dieb"], albums["10/Das alte Boot"], albums["Folge 11: Zwei Uhren"]
+started = lambda: call("Hoerspiele/Weiter", token=token)
+AUDIO = "document.querySelector('.mediaPlayerAudio')"
+
+def until(what, check, seconds=20):
+    end = time.time() + seconds
+    while time.time() < end:
+        if result := check():
+            return result
+        page.wait_for_timeout(300)
+    page.screenshot(path="dist/bilder/fehler.png")
+    print("Konsole:", *log[-25:], sep="\n  ")
+    raise SystemExit(f"Zeit abgelaufen: {what}")
+
+def sign_in(page):
+    page.goto(f"{URL}/web/")
+    page.wait_for_selector("input[type=password]", state="attached", timeout=60000)
+    if not page.locator("#txtManualName").is_visible():
+        page.locator(".btnManual").click()
+    page.fill("#txtManualName", "hoerer")
+    page.fill("#txtManualPassword", "hoerer-nur-ci")
+    page.keyboard.press("Enter")
+    page.wait_for_function("location.hash.includes('home')", timeout=60000)
+    page.wait_for_timeout(3000)
+
+def go(hash):
+    page.evaluate("h => { location.hash = h; }", hash)
+    page.wait_for_timeout(1500)
+
+details = lambda id: f"#/details?id={id}&serverId={server}"
+song = lambda: page.evaluate(f"{AUDIO}?.src || ''")
+clock = lambda: page.evaluate(f"{AUDIO}?.currentTime ?? -1")
+tracks = lambda id: call(f"Hoerspiele/Folge/{id}", token=token)["Tracks"]
+plays = lambda id: id.replace("-", "") in song().replace("-", "")
+shot = lambda name: page.screenshot(path=f"dist/bilder/{name}.png")
+
+with sync_playwright() as p:
+    browser = p.chromium.launch(args=["--autoplay-policy=no-user-gesture-required"])
+    for size, mobile in (("pc", False), ("handy", True)):
+        for entry in started():
+            call(f"Hoerspiele/Weiter/{entry['Album']}", token=token, method="DELETE")
+        call("Hoerspiele/Einstellungen", {**call("Hoerspiele/Einstellungen", token=token)["Own"], "Rate": 1}, token)
+        context = browser.new_context(**(p.devices["Pixel 7"] if mobile else {"viewport": {"width": 1280, "height": 800}}), locale="de-DE")
+        page = context.new_page()
+        log = []
+        page.on("console", lambda m: log.append(m.text[:250]) if m.type in ("error", "warning") else None)
+        page.on("pageerror", lambda e: log.append("PAGEERROR " + str(e)[:300]))
+        # Wie ein Browser, der noch die alte config.json gespeichert hat.
+        sign_in(page)
+        dieb, boot, uhren = tracks(DIEB), tracks(BOOT), tracks(UHREN)
+
+        go(details(DIEB))
+        page.locator("#itemDetailPage:not(.hide) .mainDetailButtons .btnPlay:visible").first.click()
+        until("Wiedergabe", lambda: plays(dieb[0]) and clock() > 1)
+        go("#/queue")
+        skip = page.locator("#nowPlayingPage .hsSprungKnopf:visible")
+        until("Knöpfe", lambda: skip.count() == 2)
+        shot(size + "-player")
+        # Vor über das Stückende hinaus und wieder zurück.
+        skip.nth(1).click()
+        until("30 vor", lambda: plays(dieb[0]) and clock() >= 30)
+        skip.nth(1).click()
+        until("ins nächste Stück", lambda: plays(dieb[1]) and clock() > 5)
+        skip.nth(0).click()
+        until("ins vorige Stück", lambda: plays(dieb[0]) and clock() > 15)
+        # Tempo bleibt auch im nächsten Stück.
+        page.locator("#nowPlayingPage .hsTempoKnopf:visible").click()
+        shot(size + "-tempo")
+        page.locator(".hsDialog .hsWahl", has_text="1,5×").click()
+        until("Tempo", lambda: page.evaluate(f"{AUDIO}.playbackRate") == 1.5)
+        page.locator("#nowPlayingPage .btnNextTrack").click()
+        until("Tempo im nächsten Stück", lambda: plays(dieb[1]) and clock() > 1 and page.evaluate(f"{AUDIO}.playbackRate") == 1.5)
+        # Einschlaf-Timer mit vorgestellter Uhr.
+        page.locator("#nowPlayingPage .hsSchlafKnopf:visible").click()
+        shot(size + "-timer")
+        page.locator(".hsDialog .hsWahl", has_text="15 Minuten").click()
+        until("Timer läuft", lambda: "15" in page.locator("#nowPlayingPage .hsSchlafKnopf").inner_text())
+        page.evaluate("() => { const real = Date.now; Date.now = () => real() + 16 * 60000; }")
+        until("Timer hält an", lambda: page.evaluate(f"{AUDIO}.paused"))
+        page.evaluate("() => { const fake = Date.now; Date.now = () => fake() - 16 * 60000; }")
+        assert not page.locator("#nowPlayingPage .hsSchlafKnopf.hsAn").count()
+        page.locator("#nowPlayingPage .btnPlayPause").click()
+        page.evaluate(f"{AUDIO}.currentTime = 20")
+        page.wait_for_timeout(1500)
+        page.locator("#nowPlayingPage .btnStop").click()
+        point = until("Hörstand", lambda: next((s for s in started() if s["Album"] == DIEB and s["Index"] == 1 and s["Ticks"] > 19e7), None))
+
+        # Weiterhören auf der Startseite und auf der Folgenseite.
+        go("#/home")
+        card = page.locator("#indexPage:not(.hide) .hsStart .card")
+        until("Startseite", lambda: card.count() == 1 and card.first.is_visible())
+        page.wait_for_timeout(1500)
+        page.locator(".hsStart").scroll_into_view_if_needed()
+        shot(size + "-start")
+        assert "Stück 2 von 3" in card.first.inner_text(), card.first.inner_text()
+        go(details(DIEB))
+        resume = page.locator("#itemDetailPage:not(.hide) .hsWeiter button")
+        resume.wait_for(timeout=10000)
+        shot(size + "-folge")
+        resume.click()
+        until("weiter an der Stelle", lambda: plays(dieb[1]) and point["Ticks"] / 1e7 - 1 <= clock() <= point["Ticks"] / 1e7 + 8)
+
+        # Am Ende geht es mit der nächsten Folge weiter.
+        go("#/queue")
+        page.locator("#nowPlayingPage .btnNextTrack").click()
+        until("letztes Stück", lambda: plays(dieb[2]) and clock() > 0)
+        page.wait_for_timeout(2500)
+        page.evaluate(f"{AUDIO}.currentTime = 38")
+        until("nächste Folge", lambda: plays(boot[0]) and clock() > 0)
+        # "Ende der Folge": danach ist Schluss.
+        page.locator("#nowPlayingPage .hsSchlafKnopf:visible").click()
+        page.locator(".hsDialog .hsWahl", has_text="Ende der Folge").click()
+        for i in (1, 2):
+            page.locator("#nowPlayingPage .btnNextTrack").click()
+            until(f"Stück {i + 1}", lambda: plays(boot[i]) and clock() > 0)
+        page.wait_for_timeout(2500)
+        page.evaluate(f"{AUDIO}.currentTime = 38")
+        until("Ende gemeldet", lambda: next((s for s in started() if s["Album"] == UHREN and s["IsNext"]), None))
+        page.wait_for_timeout(3000)
+        assert not page.evaluate("document.body.classList.contains('hsLaeuft')"), "läuft trotz Timer weiter"
+        assert not any(plays(t) for t in uhren)
+
+        # Musik bleibt, wie sie ist.
+        go(details(albums["Lieder"]))
+        assert not page.locator("#itemDetailPage:not(.hide) .hsWeiter").count()
+        page.locator("#itemDetailPage:not(.hide) .mainDetailButtons .btnPlay:visible").first.click()
+        until("Musik", lambda: clock() > 1)
+        assert page.evaluate(f"{AUDIO}.playbackRate") == 1
+        go("#/queue")
+        assert not page.locator(".hsKnopf:visible").count()
+        page.locator("#nowPlayingPage .btnStop").click()
+
+        # Eigene Einstellungen ohne Adminrechte.
+        go("#/mypreferencesmenu")
+        entry = page.locator("#myPreferencesMenuPage .hsEinstellungen")
+        entry.wait_for(timeout=10000)
+        shot(size + "-menue")
+        entry.click()
+        assert page.locator(".hsDialog input").count() == 6
+        page.wait_for_timeout(500)
+        shot(size + "-einstellungen")
+        page.locator(".hsDialog input[data-schalter=Speed]").evaluate("x => x.click()")
+        until("Schalter gespeichert", lambda: not call("Hoerspiele/Einstellungen", token=token)["Own"]["Speed"])
+        page.locator(".hsDialog input[data-schalter=Speed]").evaluate("x => x.click()")
+        until("Schalter zurück", lambda: call("Hoerspiele/Einstellungen", token=token)["Own"]["Speed"])
+        page.keyboard.press("Escape")
+        until("Dialog zu", lambda: not page.locator(".hsDialog").count())
+        if os.environ.get("BUECHERREGAL"):
+            assert page.evaluate("typeof window.buecherregalPlayer") != "undefined"
+        bad = [x for x in log if "Hörspiele" in x or "PAGEERROR" in x]
+        print(size, "bestanden", bad)
+        assert not [x for x in bad if "PAGEERROR" not in x], bad
+        context.close()
+    browser.close()
+print("Browsertest bestanden")
