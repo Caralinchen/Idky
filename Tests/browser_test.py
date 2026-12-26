@@ -160,7 +160,23 @@ with sync_playwright() as p:
         # Andere Plugins setzen später noch Zeilen ein. Unsere rückt nach, ohne Fehler zu melden.
         page.evaluate("""() => { const s = document.querySelector('.hsStart'), n = document.createElement('div'); n.className = 'verticalSection'; n.innerHTML = '<p>x</p>'; s.before(n); }""")
         page.wait_for_timeout(1500)
-        assert page.locator(".hsStart .emby-scrollbuttons").count() <= 1
+        # Schnell hintereinander neu zeichnen: Jellyfins eigene Pfeile meldeten hier Fehler.
+        for _ in range(6):
+            page.evaluate("document.querySelector('#indexPage').dispatchEvent(new CustomEvent('viewshow', { bubbles: true, detail: {} }))")
+            page.wait_for_timeout(40)
+        page.wait_for_timeout(2500)
+        assert page.locator(".hsStart").count() == 1 and page.locator(".hsStart .emby-scrollbuttons").count() == (0 if mobile else 1)
+        if not mobile:
+            # Mit vielen Karten blättern die Pfeile vor und zurück.
+            page.evaluate("() => { const k = document.querySelector('.hsStart .hsKarten'); for (let i = 0; i < 15; i++) k.append(k.firstElementChild.cloneNode(true)); }")
+            page.locator(".hsStart .cardBox").first.hover()
+            arrow, place = page.locator(".hsStart .emby-scrollbuttons-button"), lambda: page.evaluate("document.querySelector('.hsStart .emby-scroller').getScrollPosition()")
+            arrow.nth(1).click()
+            until("Pfeil vor", lambda: place() > 200)
+            page.wait_for_timeout(700)
+            shot("pc-pfeile")
+            arrow.nth(0).click()
+            until("Pfeil zurück", lambda: place() < 5)
         assert "Stück 2 von 3" in card.first.inner_text(), card.first.inner_text()
         go(details(DIEB))
         resume = page.locator("#itemDetailPage:not(.hide) .hsWeiter button")

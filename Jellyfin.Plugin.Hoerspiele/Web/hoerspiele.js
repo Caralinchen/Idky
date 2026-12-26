@@ -17,7 +17,7 @@ const words = {
     off: ['Aus', 'Off'], minutes: ['Minuten', 'minutes'], end: ['Ende der Folge', 'End of episode'], left: ['noch', 'left:'], min: ['Min.', 'min'], normal: ['Normal', 'Normal'],
     settings: ['Hörspiele', 'Audio dramas'], close: ['Schließen', 'Close'], play: ['Abspielen', 'Play'], remove: ['Aus der Liste entfernen', 'Remove from list'],
     more: ['Noch 15 Minuten', '15 more minutes'], auto: ['Einschlaf-Timer gestartet', 'Sleep timer started'], from: ['Von', 'From'], to: ['Bis', 'To'], length: ['Dauer', 'Duration'], amount: ['Wie weit', 'How far'],
-    minute: ['Minute', 'minute'],
+    minute: ['Minute', 'minute'], earlier: ['Zurück', 'Previous'], later: ['Weiter', 'Next'],
     sBackSleep: ['Nach dem Einschlaf-Timer ein Stück zurückspulen', 'Rewind after the sleep timer'], sBackPause: ['Nach langen Pausen 10 bis 30 Sekunden zurückspulen', 'Rewind 10 to 30 seconds after long pauses'],
     sFade: ['In der letzten Minute des Timers leiser werden', 'Fade out during the last minute of the timer'], sMore: ['Knopf „Noch 15 Minuten“', 'Button “15 more minutes”'],
     sAuto: ['Einschlaf-Timer abends von selbst starten', 'Start the sleep timer automatically at night'],
@@ -533,14 +533,33 @@ function card(r) {
     play.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); playEpisode(r); });
     return c;
 }
+// Eigene Blätter-Pfeile im Aussehen von Jellyfin. Dessen Pfeile melden Fehler, wenn eine Zeile schnell neu gezeichnet wird.
+function arrows(section) {
+    if (!document.documentElement.classList.contains('layout-desktop')) return;
+    const scroller = section.querySelector('.emby-scroller'), slider = section.querySelector('.hsKarten'), bar = el('div', 'emby-scrollbuttons padded-right');
+    section.classList.add('emby-scroller-container');
+    for (const [icon, name, way] of [['chevron_left', 'earlier', -1], ['chevron_right', 'later', 1]]) {
+        const holder = el('div');
+        holder.innerHTML = `<button is="paper-icon-button-light" type="button" class="emby-scrollbuttons-button paper-icon-button-light"><span class="material-icons ${icon}" aria-hidden="true"></span></button>`;
+        holder.firstChild.title = t(name);
+        holder.firstChild.addEventListener('click', () => {
+            const first = [...slider.children], left = scroller.getBoundingClientRect().left, width = scroller.clientWidth;
+            const goal = way > 0 ? first.find(c => c.getBoundingClientRect().right > left + width + 5) : first.find(c => c.getBoundingClientRect().left >= left - width);
+            if (goal) scroller.toStart(goal);
+        });
+        bar.append(holder.firstChild);
+    }
+    section.hsPfeile = () => bar.classList.toggle('hide', slider.scrollWidth <= scroller.clientWidth + 20);
+    section.addEventListener('mouseenter', section.hsPfeile);
+    scroller.before(bar);
+}
 function placeHome(home, section) {
     const all = [...home.children].filter(x => x !== section && !x.classList.contains('hide') && x.childElementCount);
     // Direkt hinter "Weiterschauen", sonst hinter "Meine Medien".
     const at = all.find(x => /weiterschauen|continue watching/i.test(x.querySelector('.sectionTitle')?.textContent || '')) || all[0];
     if (at ? at.nextElementSibling === section : section.parentNode === home) return;
-    // Beim Einsetzen legt Jellyfin neue Blätter-Pfeile an. Alte fänden ihre Leiste nicht mehr und meldeten Fehler.
-    section.querySelectorAll('.emby-scrollbuttons').forEach(x => x.remove());
     at ? at.after(section) : home.append(section);
+    requestAnimationFrame(() => section.hsPfeile?.());
 }
 async function homePage(refresh) {
     const home = document.querySelector('#indexPage:not(.hide) #homeTab .sections');
@@ -554,10 +573,11 @@ async function homePage(refresh) {
             section?.remove();
             // Ohne die Klasse itemsContainer: Jellyfin ruft dort eigene Funktionen auf, die es hier nicht gibt.
             section = el('div', 'verticalSection hsStart');
-            section.innerHTML = '<h2 class="sectionTitle sectionTitle-cards padded-left"></h2><div is="emby-scroller" class="padded-top-focusscale padded-bottom-focusscale emby-scroller" data-centerfocus="true"><div class="hsKarten scrollSlider focuscontainer-x"></div></div>';
+            section.innerHTML = '<h2 class="sectionTitle sectionTitle-cards padded-left"></h2><div is="emby-scroller" class="padded-top-focusscale padded-bottom-focusscale emby-scroller" data-centerfocus="true" data-scrollbuttons="false"><div class="hsKarten scrollSlider focuscontainer-x"></div></div>';
             section.querySelector('h2').textContent = t('resume');
             section.querySelector('.hsKarten').append(...list.map(card));
             section.hsLeer = !list.length;
+            arrows(section);
             home.hsSection = section;
         }
         if (!section.hsLeer) placeHome(home, section);
