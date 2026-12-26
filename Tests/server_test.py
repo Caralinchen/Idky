@@ -33,7 +33,7 @@ plugin = next(p for p in call("Plugins") if p["Name"] == "Hörspiele")
 print("Plugin:", plugin["Version"], plugin["Status"])
 assert plugin["Status"] == "Active"
 for name, path in (("Hörspiele", "/medien/hoerspiele"), ("Musik", "/medien/musik")):
-    call(f"Library/VirtualFolders?name={urllib.parse.quote(name)}&collectionType=music&refreshLibrary=true", "POST", {"LibraryOptions": {"PathInfos": [{"Path": path}]}})
+    call(f"Library/VirtualFolders?name={urllib.parse.quote(name)}&collectionType=music&refreshLibrary=true", "POST", {"LibraryOptions": {"PathInfos": [{"Path": path}], "TypeOptions": [{"Type": t, "MetadataFetchers": [], "ImageFetchers": []} for t in ("MusicAlbum", "MusicArtist", "Audio")]}})
 again = [time.time()]
 def albums():
     found = call(f"Items?userId={me}&recursive=true&includeItemTypes=MusicAlbum&sortBy=SortName&fields=SortName")["Items"]
@@ -41,7 +41,10 @@ def albums():
     if songs < 17 and time.time() - again[0] > 25:
         call("Library/Refresh", "POST"); again[0] = time.time()
     return found if len(found) == 7 and songs == 17 else None
-wait("Scan", albums, 200)
+try:
+    wait("Scan", albums, 200)
+finally:
+    print("Alben:", sorted((a["AlbumArtist"], a["Name"], a.get("SortName")) for a in call(f"Items?userId={me}&recursive=true&includeItemTypes=MusicAlbum&fields=SortName")["Items"]))
 want = ["Krimikiste 1: Die rote Lampe", "Krimikiste 2: Der leise Dieb", "10/Das alte Boot", "Folge 11: Zwei Uhren", "Adventskalender"]
 crimes = lambda: [a["Name"] for a in albums() or [] if a["AlbumArtist"] == "Krimikiste"]
 wait("Reihenfolge nach Name", lambda: crimes() == want, 90)
