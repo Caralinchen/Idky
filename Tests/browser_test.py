@@ -139,7 +139,7 @@ with sync_playwright() as p:
         page.evaluate(f"{AUDIO}.currentTime = 38")
         until("Ende gemeldet", lambda: next((s for s in started() if s["Album"] == UHREN and s["IsNext"]), None))
         page.wait_for_timeout(3000)
-        assert not page.evaluate("document.body.classList.contains('hsLaeuft')"), "läuft trotz Timer weiter"
+        assert not page.evaluate("document.body.classList.contains('hsLaeuft')"), ("läuft trotz Timer weiter", song(), [(x, plays(x)) for x in uhren], log[-5:])
         assert not any(plays(t) for t in uhren)
 
         # Musik bleibt, wie sie ist.

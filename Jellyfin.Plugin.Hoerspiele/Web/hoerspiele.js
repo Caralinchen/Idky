@@ -135,14 +135,19 @@ async function onStart(e, p, state) {
         console.warn('Hörspiele: Folge nicht erkannt', error);
     }
     if (plain(manager.currentItem(p)?.Id) !== plain(item.Id)) return;
+    const slipped = sleep?.album && info && playing && plain(playing.info.Next) === plain(info.Album);
     playing = info ? { id: item.Id, album: plain(info.Album), info } : null;
     applySpeed(p);
     if (sleep?.album && sleep.album !== playing?.album) setSleep(null);
     if (!playing && sleep) setSleep(null);
     paint();
-    if (playing) {
-        await followUp(p);
+    // Falls die nächste Folge trotz "Ende der Folge" anläuft, hält sie hier an.
+    if (slipped) {
+        manager.pause(p);
+        toast?.(t('asleep'));
+    } else if (playing) {
         await stopAtEnd(p);
+        await followUp(p);
     }
 }
 
@@ -153,12 +158,19 @@ function finish() {
 }
 
 // Hängt die nächste Folge an, sobald das letzte Stück läuft. So geht es auch bei gesperrtem Handy weiter.
+let waitingFor = null;
 async function followUp(p) {
-    if (!on('NextEpisode') || !playing.info.Next || !p.isLocalPlayer || manager.getRepeatMode(p) !== 'RepeatNone') return;
+    if (!playing || sleep?.album || !on('NextEpisode') || !playing.info.Next || !p.isLocalPlayer || manager.getRepeatMode(p) !== 'RepeatNone') return;
     const list = await manager.getPlaylist(p), here = manager.getCurrentPlaylistIndex(p), last = playing.info.Tracks.at(-1);
     if (here !== list.length - 1 || plain(playing.id) !== plain(last) || list.length < 2 && playing.info.Tracks.length > 1) return;
-    const from = playing.id, next = await call('GET', 'Folge/' + playing.info.Next), items = await tracksOf(next.Tracks);
-    if (items.length && playing?.id === from) await manager.queue({ items });
+    if (waitingFor === playing.id) return;
+    const from = waitingFor = playing.id;
+    try {
+        const next = await call('GET', 'Folge/' + playing.info.Next), items = await tracksOf(next.Tracks);
+        if (items.length && playing?.id === from && !sleep?.album) await manager.queue({ items });
+    } finally {
+        waitingFor = null;
+    }
 }
 
 // "Ende der Folge": Jellyfin spielt nach dem letzten Stück nichts mehr ab.
@@ -306,11 +318,12 @@ function speedMenu() {
     })));
 }
 function sleepMenu() {
-    const until = minutes => () => { setSleep({ until: Date.now() + minutes * 60000, minutes }); stopAtEnd(player()); };
+    const changed = async () => { const p = player(); await stopAtEnd(p); if (p && !sleep?.album) await followUp(p); };
+    const until = minutes => () => { setSleep({ until: Date.now() + minutes * 60000, minutes }); changed(); };
     menu(sleep?.until ? `${t('sleep')} (${t('left')} ${Math.max(1, Math.ceil((sleep.until - Date.now()) / 60000))} ${t('min')})` : t('sleep'), [
-        { name: t('off'), selected: !sleep, action: () => { setSleep(null); stopAtEnd(player()); } },
+        { name: t('off'), selected: !sleep, action: () => { setSleep(null); changed(); } },
         ...[5, 10, 15, 30, 45, 60, 90].map(m => ({ name: m + ' ' + t('minutes'), selected: sleep?.minutes === m, action: until(m) })),
-        { name: t('end'), selected: !!sleep?.album, action: () => { if (playing) { setSleep({ album: playing.album }); stopAtEnd(player()); } } }
+        { name: t('end'), selected: !!sleep?.album, action: () => { if (playing) { setSleep({ album: playing.album }); changed(); } } }
     ]);
 }
 
