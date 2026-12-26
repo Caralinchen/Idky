@@ -545,6 +545,8 @@ function arrows(section) {
         holder.firstChild.addEventListener('click', () => {
             const first = [...slider.children], left = scroller.getBoundingClientRect().left, width = scroller.clientWidth;
             const goal = way > 0 ? first.find(c => c.getBoundingClientRect().right > left + width + 5) : first.find(c => c.getBoundingClientRect().left >= left - width);
+            // Jellyfin merkt sich die Breite der Zeile, deshalb erst neu messen lassen.
+            scroller.scroller?.reload?.();
             if (goal) scroller.toStart(goal);
         });
         bar.append(holder.firstChild);
