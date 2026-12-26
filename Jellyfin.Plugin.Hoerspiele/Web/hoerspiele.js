@@ -55,6 +55,8 @@ body.hsLaeuft.hsSprung #nowPlayingPage .btnRewind,body.hsLaeuft.hsSprung #nowPla
 .layout-mobile body.hsLaeuft #nowPlayingPage .nowPlayingInfoButtons .btnRepeat,.layout-mobile body.hsLaeuft #nowPlayingPage .nowPlayingInfoButtons .btnShuffleQueue{display:none!important}
 .hsLeiste{display:none;justify-content:center;gap:.5em;width:100%;margin-top:.3em}
 body.hsLaeuft .hsLeiste{display:flex}
+.layout-desktop .hsLeiste{justify-content:flex-start}
+.hsKarten{display:flex}
 .hsWert{font-size:.85rem;margin:0 .3em;font-weight:500;white-space:nowrap}
 .hsKnopf.hsAn{color:#00a4dc}
 .hsHuelle{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.6)}
@@ -395,10 +397,11 @@ async function homePage(refresh) {
         if (!section || refresh) {
             const list = on('Resume') ? await call('GET', 'Weiter') : [];
             section?.remove();
+            // Ohne die Klasse itemsContainer: Jellyfin ruft dort eigene Funktionen auf, die es hier nicht gibt.
             section = el('div', 'verticalSection hsStart');
-            section.innerHTML = '<h2 class="sectionTitle sectionTitle-cards padded-left"></h2><div is="emby-scroller" class="padded-top-focusscale padded-bottom-focusscale emby-scroller" data-centerfocus="true"><div class="itemsContainer scrollSlider focuscontainer-x"></div></div>';
+            section.innerHTML = '<h2 class="sectionTitle sectionTitle-cards padded-left"></h2><div is="emby-scroller" class="padded-top-focusscale padded-bottom-focusscale emby-scroller" data-centerfocus="true"><div class="hsKarten scrollSlider focuscontainer-x"></div></div>';
             section.querySelector('h2').textContent = t('resume');
-            section.querySelector('.itemsContainer').append(...list.map(card));
+            section.querySelector('.hsKarten').append(...list.map(card));
             section.hsLeer = !list.length;
             home.hsSection = section;
         }

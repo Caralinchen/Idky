@@ -45,6 +45,9 @@ def sign_in(page):
 def go(hash):
     page.evaluate("h => { location.hash = h; }", hash)
     page.wait_for_timeout(1500)
+    if page.locator("text=is not a function").count() or [x for x in log if "PAGEERROR" in x]:
+        page.screenshot(path="dist/bilder/fehler.png")
+        raise SystemExit(f"Jellyfin zeigt einen Fehler bei {hash}: {log[-10:]}")
 
 details = lambda id: f"#/details?id={id}&serverId={server}"
 song = lambda: page.evaluate(f"{AUDIO}?.src || ''")
@@ -168,7 +171,7 @@ with sync_playwright() as p:
             assert page.evaluate("typeof window.buecherregalPlayer") != "undefined"
         bad = [x for x in log if "Hörspiele" in x or "PAGEERROR" in x]
         print(size, "bestanden", bad)
-        assert not [x for x in bad if "PAGEERROR" not in x], bad
+        assert not bad, bad
         context.close()
     browser.close()
 print("Browsertest bestanden")
