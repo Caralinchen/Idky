@@ -1,0 +1,20 @@
+[
+  {
+    "guid": "b7a4f0de-2c51-4d0e-8f3a-6e19c5d27b48",
+    "name": "Hörspiele",
+    "overview": "Hörspiele weiterhören, richtig sortieren und bequemer abspielen",
+    "description": "Merkt sich Folge, Stück und Stelle, sortiert Folgen nach Nummer, spielt die nächste Folge ab und ergänzt den Player um Einschlaf-Timer, Tempo und 30-Sekunden-Sprünge.",
+    "owner": "Caralinchen",
+    "category": "Music",
+    "versions": [
+      {
+        "version": "1.0.0.0",
+        "changelog": "- Weiterhören: Folge, Stück und Stelle je Benutzer, auf der Startseite und auf der Seite der Folge\n- Folgen nach Nummer sortiert, danach startet die nächste Folge\n- Einschlaf-Timer, Tempo und 30 Sekunden vor und zurück\n- Playlist „Weiterhören“ für Apps mit eigener Oberfläche, etwa auf dem Fire TV\n- Jede Funktion hat einen eigenen Schalter, für alle und für jeden Benutzer",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/Caralinchen/Idky/releases/download/v1.0.0.0/hoerspiele_1.0.0.0.zip",
+        "checksum": "a913d944f1a28f085cd2fc9c44f03ea7",
+        "timestamp": "2026-12-26T02:40:16Z"
+      }
+    ]
+  }
+]
