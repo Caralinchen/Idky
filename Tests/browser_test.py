@@ -66,7 +66,8 @@ with sync_playwright() as p:
         page = context.new_page()
         log = []
         page.on("console", lambda m: log.append(m.text[:250]) if m.type in ("error", "warning") else None)
-        page.on("pageerror", lambda e: log.append("PAGEERROR " + str(e)[:300]))
+        # "reading 'Type'" ist ein Fehler von Jellyfin 12.4 selbst (remotecontrol.js, Ende der Wiedergabe am Handy).
+        page.on("pageerror", lambda e: log.append(("JELLYFIN " if mobile and "reading 'Type'" in str(e) else "PAGEERROR ") + str(e)[:300]))
         # Wie ein Browser, der noch die alte config.json gespeichert hat.
         sign_in(page)
         dieb, boot, uhren = tracks(DIEB), tracks(BOOT), tracks(UHREN)

@@ -467,15 +467,26 @@ window.hoerspielePlugin = async () => class {
         manager = parts.playbackManager;
         toast = parts.toast;
         parts.events.on(manager, 'playbackstart', (...args) => onStart(...args).catch(error => console.error('Hörspiele', error)));
-        parts.events.on(manager, 'playbackstop', (e, info) => {
-            if (!info?.nextItem) finish();
+        const stopped = next => {
+            if (!next) finish();
             // Der Hörstand kommt kurz nach dem Stopp auf dem Server an.
             setTimeout(() => {
                 homePage(true);
                 const page = document.querySelector('#itemDetailPage:not(.hide)');
-                if (page && !info?.nextItem) detailPage(page);
+                if (page && !next) detailPage(page);
             }, 1200);
-        });
+        };
+        // Am Handy bricht Jellyfin 12.4 auf der Player-Seite am Ende ab, bevor alle Bescheid wissen.
+        // Deshalb zusätzlich direkt beim Abspieler anmelden, und zwar vor der Player-Seite.
+        const known = new WeakSet();
+        const watch = p => {
+            if (!p || known.has(p)) return;
+            known.add(p);
+            parts.events.on(p, 'playbackstop', (e, state) => stopped(state?.NextItem || state?.NextMediaType));
+        };
+        parts.events.on(manager, 'playbackstop', (e, info) => { if (!known.has(info?.player)) stopped(info?.nextItem); });
+        parts.events.on(manager, 'playbackstart', (e, p) => watch(p));
+        parts.events.on(manager, 'playerchange', (e, p) => watch(p));
         parts.events.on(manager, 'playerchange', () => paint());
         route();
         if (document.querySelector('#indexPage:not(.hide)')) homePage(true);
