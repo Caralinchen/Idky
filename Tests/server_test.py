@@ -78,7 +78,7 @@ print("Eigene Sortiernamen bleiben, Abschalten räumt auf")
 info = lambda name: call("Hoerspiele/Folge/" + ids[name])
 assert not info("Lieder")["IsEpisode"]
 boat, dieb, uhren = info("10/Das alte Boot"), info("Krimikiste 2: Der leise Dieb"), info("Folge 11: Zwei Uhren")
-assert len(boat["Tracks"]) == 3 and boat["Next"] == ids["Folge 11: Zwei Uhren"] and dieb["Next"] == ids["10/Das alte Boot"] and uhren["Next"] is None and len(uhren["Tracks"]) == 2
+assert len(boat["Tracks"]) == 3 and boat["Next"] == ids["Folge 11: Zwei Uhren"] and dieb["Next"] == ids["10/Das alte Boot"] and uhren.get("Next") is None and len(uhren["Tracks"]) == 2
 def report(kind, track, seconds):
     call("Sessions/Playing" + kind, "POST", {"ItemId": track, "PositionTicks": int(seconds * 1e7), "CanSeek": True, "PlayMethod": "DirectPlay"}, "firetv")
 def heard():
