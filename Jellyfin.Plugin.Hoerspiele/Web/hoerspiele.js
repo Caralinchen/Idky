@@ -547,7 +547,7 @@ function arrows(section) {
             const goal = way > 0 ? first.find(c => c.getBoundingClientRect().right > left + width + 5) : first.find(c => c.getBoundingClientRect().left >= left - width);
             // Jellyfin merkt sich die Breite der Zeile, deshalb erst neu messen lassen.
             scroller.scroller?.reload?.();
-            if (goal) scroller.toStart(goal);
+            if (goal === first[0]) scroller.scrollToPosition(0); else if (goal) scroller.toStart(goal);
         });
         bar.append(holder.firstChild);
     }
