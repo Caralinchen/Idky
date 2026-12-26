@@ -1,6 +1,7 @@
 name: Build
 on:
   push:
+    branches: [main, entwicklung]
   workflow_dispatch:
 permissions:
   contents: write
@@ -34,12 +35,12 @@ jobs:
         if: always()
         run: docker logs jellyfin 2>&1 | cut -c1-400 | grep -iE "hörspiele|error|ERR|WRN|exception|scan|valid" | tail -90
       - name: Bilder vom Browsertest
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: bilder
-          path: dist/bilder
-          if-no-files-found: ignore
+        if: always() && github.ref != 'refs/heads/main'
+        run: |
+          cd dist/bilder || exit 0
+          git init -q -b testbilder && git add -A
+          git -c user.name=test -c user.email=test@example.com commit -qm "Bilder vom Browsertest"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" testbilder
       # Eine neue Versionsnummer in der csproj erzeugt auf main automatisch ein Release.
       - name: Veröffentlichen
         if: github.ref == 'refs/heads/main'

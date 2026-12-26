@@ -49,8 +49,8 @@ async function saveSettings(change) {
 
 const style = el('style');
 style.textContent = `
-.hsKnopf{display:none}
-body.hsLaeuft.hsSprung .hsSprungKnopf,body.hsLaeuft.hsSchlaf .hsSchlafKnopf,body.hsLaeuft.hsTempo .hsTempoKnopf{display:inline-flex;align-items:center;justify-content:center}
+.hsKnopf{display:none!important}
+body.hsLaeuft.hsSprung .hsSprungKnopf,body.hsLaeuft.hsSchlaf .hsSchlafKnopf,body.hsLaeuft.hsTempo .hsTempoKnopf{display:inline-flex!important;align-items:center;justify-content:center}
 body.hsLaeuft.hsSprung #nowPlayingPage .btnRewind,body.hsLaeuft.hsSprung #nowPlayingPage .btnFastForward{display:none!important}
 .layout-mobile body.hsLaeuft #nowPlayingPage .nowPlayingInfoButtons .btnRepeat,.layout-mobile body.hsLaeuft #nowPlayingPage .nowPlayingInfoButtons .btnShuffleQueue{display:none!important}
 .hsLeiste{display:none;justify-content:center;gap:.5em;width:100%;margin-top:.3em}
