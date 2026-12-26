@@ -86,6 +86,21 @@ now = now.AddSeconds(-19);
 Say(0, 90, true);
 Equal(1, state.Started[0].Index, "verspätetes Ende des vorigen Stücks");
 
+// Einschlaf-Timer
+state = Listening.Report(new UserState(), album, tracks, tracks[2].Id, 20 * second, false, null, now);
+state = Listening.Sleep(state, album, tracks, tracks[2].Id, 20 * second, 120 * second, now);
+Equal((0, 80 * second), (state.Started[0].Index, state.Started[0].Ticks), "zwei Minuten zurück über Stücke hinweg");
+state = Listening.Report(state, album, tracks, tracks[2].Id, 21 * second, true, null, now);
+Equal(0, state.Started[0].Index, "Stopp nach dem Timer ändert nichts");
+state = Listening.Report(state, album, tracks, tracks[0].Id, 82 * second, false, null, now);
+Equal((82 * second, true), (state.Started[0].Ticks, state.Slept is null), "danach zählt wieder alles");
+state = Listening.Sleep(state, album, tracks, tracks[0].Id, 40 * second, 600 * second, now);
+Equal(Listening.MinimumTicks, state.Started[0].Ticks, "nicht vor den Anfang");
+Equal(0L, Listening.AfterPause(TimeSpan.FromMinutes(4)), "kurze Pause");
+Equal(30 * second, Listening.AfterPause(TimeSpan.FromHours(9)), "lange Pause");
+var odd = new UserSettings { AutoFrom = "99:99", AutoTo = null!, RewindMinutes = 500 }.Checked();
+Equal(("21:00", "06:00", 15), (odd.AutoFrom, odd.AutoTo, odd.RewindMinutes), "unsinnige Werte");
+
 Equal(true, WebFilter.AddScript("<html><head></head>").Contains("hoerspiele.js?v=1."), "Skript eingebaut");
 Equal(true, WebFilter.AddPlugin("{\"plugins\":[\"a\"]}").Contains(WebFilter.PlayerName), "Plugin angemeldet");
 Console.WriteLine(failed == 0 ? "Alle Tests bestanden" : $"{failed} Fehler");

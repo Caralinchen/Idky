@@ -10,6 +10,8 @@ Ein Plugin für Jellyfin 12.4 oder neuer. Es macht Hörspiele bequemer, die als 
 - **Reihenfolge:** Folgen sind nach Nummer sortiert, Sonderfolgen stehen am Ende der Serie.
 - **Nächste Folge** startet von selbst.
 - **Player:** Einschlaf-Timer, Tempo und 30 Sekunden vor und zurück, auch über die Grenze eines Stücks hinweg.
+- **Einschlafen:** nach dem Timer ein paar Minuten zurückspulen, sanft leiser werden, „Noch 15 Minuten“ per Knopf und auf Wunsch abends von selbst starten.
+- **Nach langen Pausen** geht es 10 bis 30 Sekunden zurück.
 - **Playlist „Weiterhören“:** für Apps mit eigener Oberfläche, etwa auf dem Fire TV. Sie beginnt beim zuletzt gehörten Stück.
 
 Jede Funktion hat einen eigenen Schalter unter Dashboard → Plugins → Hörspiele. Jeder Benutzer kann sie ohne Adminrechte für sich abschalten: Benutzermenü → Einstellungen → Hörspiele.

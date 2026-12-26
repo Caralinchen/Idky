@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Text.Json;
 using MediaBrowser.Common.Configuration;
 using Microsoft.Extensions.Logging;
@@ -7,6 +8,9 @@ namespace Jellyfin.Plugin.Hoerspiele;
 
 /// <summary>Wo eine Folge zuletzt gehört wurde. IsNext heißt: noch nicht begonnen, aber als Nächstes dran.</summary>
 public sealed record Position(Guid Album, Guid Track, int Index, long Ticks, DateTime Updated, bool IsNext);
+
+/// <summary>Wo der Einschlaf-Timer angehalten hat. Meldet ein Abspieler danach noch diese Stelle, bleibt der zurückgespulte Stand.</summary>
+public sealed record SleepMark(Guid Album, Guid Track, long Ticks);
 
 /// <summary>Was ein Benutzer für sich selbst eingestellt hat.</summary>
 public sealed record UserSettings
@@ -25,7 +29,36 @@ public sealed record UserSettings
 
     public double Rate { get; init; } = 1;
 
-    public UserSettings Checked() => this with { Rate = double.IsFinite(Rate) ? Math.Clamp(Math.Round(Rate, 2), 0.5, 3) : 1 };
+    public bool RewindAfterSleep { get; init; } = true;
+
+    public int RewindMinutes { get; init; } = 3;
+
+    public bool RewindAfterPause { get; init; } = true;
+
+    public bool FadeOut { get; init; } = true;
+
+    public bool ExtendButton { get; init; } = true;
+
+    /// <summary>Gets a value indicating whether der Timer abends von selbst startet. Das muss jeder selbst einschalten.</summary>
+    public bool AutoSleep { get; init; }
+
+    public string AutoFrom { get; init; } = "21:00";
+
+    public string AutoTo { get; init; } = "06:00";
+
+    public int AutoMinutes { get; init; } = 30;
+
+    public UserSettings Checked() => this with
+    {
+        Rate = double.IsFinite(Rate) ? Math.Clamp(Math.Round(Rate, 2), 0.5, 3) : 1,
+        RewindMinutes = Math.Clamp(RewindMinutes, 1, 15),
+        AutoMinutes = Math.Clamp(AutoMinutes, 5, 180),
+        AutoFrom = Time(AutoFrom, "21:00"),
+        AutoTo = Time(AutoTo, "06:00")
+    };
+
+    private static string Time(string? value, string otherwise)
+        => TimeOnly.TryParseExact(value, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out _) ? value! : otherwise;
 }
 
 /// <summary>Alles, was das Plugin zu einem Benutzer speichert.</summary>
@@ -36,6 +69,8 @@ public sealed record UserState
     public UserSettings Settings { get; init; } = new();
 
     public Guid? Playlist { get; init; }
+
+    public SleepMark? Slept { get; init; }
 
     /// <summary>Gets die begonnenen Folgen, die zuletzt gehörte zuerst. Kurz Angetipptes zählt nicht.</summary>
     [System.Text.Json.Serialization.JsonIgnore]

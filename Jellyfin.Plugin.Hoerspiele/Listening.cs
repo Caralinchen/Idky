@@ -24,6 +24,16 @@ public static class Listening
             return state;
         }
 
+        if (state.Slept is { } slept && slept.Album == album)
+        {
+            if (slept.Track == track && (Math.Abs((ticks ?? 0) - slept.Ticks) < 5 * TimeSpan.TicksPerSecond || (stopped && (ticks ?? 0) == 0)))
+            {
+                return state;
+            }
+
+            state = state with { Slept = null };
+        }
+
         var old = state.Positions.FirstOrDefault(p => p.Album == album);
         if (stopped && old is not null && old.Track != track && now - old.Updated < TimeSpan.FromSeconds(15))
         {
@@ -77,6 +87,46 @@ public static class Listening
 
         return state with { Positions = Trim([new Position(album, track, index, position, now, false), .. state.Positions.Where(p => p.Album != album)]) };
     }
+
+    /// <summary>Geht von einer Stelle aus zurück, auch in frühere Stücke der Folge.</summary>
+    public static (int Index, long Ticks) Back(IReadOnlyList<(Guid Id, long Length)> tracks, int index, long ticks, long amount)
+    {
+        ticks -= amount;
+        while (ticks < 0 && index > 0)
+        {
+            index--;
+            ticks += tracks[index].Length;
+        }
+
+        return (index, Math.Max(0, ticks));
+    }
+
+    /// <summary>Der Einschlaf-Timer hat angehalten: Der gespeicherte Stand geht zurück, damit man die Stelle wiederfindet.</summary>
+    public static UserState Sleep(UserState state, Guid album, IReadOnlyList<(Guid Id, long Length)> tracks, Guid track, long ticks, long amount, DateTime now)
+    {
+        var index = tracks.Select(t => t.Id).ToList().IndexOf(track);
+        if (index < 0)
+        {
+            return state;
+        }
+
+        var (back, position) = Back(tracks, index, Math.Max(0, ticks), amount);
+        if (back == 0)
+        {
+            // Sonst gälte die Folge als nicht begonnen und verschwände aus "Weiterhören".
+            position = Math.Max(position, MinimumTicks);
+        }
+
+        return state with
+        {
+            Slept = new SleepMark(album, track, Math.Max(0, ticks)),
+            Positions = Trim([new Position(album, tracks[back].Id, back, position, now, false), .. state.Positions.Where(p => p.Album != album)])
+        };
+    }
+
+    /// <summary>Wie weit es nach einer Pause zurückgeht. Muss zu "pauseBack" in hoerspiele.js passen.</summary>
+    public static long AfterPause(TimeSpan pause)
+        => TimeSpan.TicksPerSecond * (pause.TotalMinutes < 5 ? 0 : pause.TotalMinutes < 30 ? 10 : pause.TotalMinutes < 180 ? 20 : 30);
 
     private static List<Position> Trim(IEnumerable<Position> positions) => [.. positions.OrderByDescending(p => p.Updated).Take(Limit)];
 }

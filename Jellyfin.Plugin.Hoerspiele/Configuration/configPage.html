@@ -33,6 +33,26 @@
                     <div class="fieldDescription">Gilt nur für Hörspiele, Musik läuft normal.</div>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label><input is="emby-checkbox" type="checkbox" id="RewindAfterSleep"><span>Nach dem Einschlaf-Timer zurückspulen</span></label>
+                    <div class="fieldDescription">Beim Weiterhören geht es ein paar Minuten früher los. Wie weit, stellt jeder Benutzer selbst ein.</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label><input is="emby-checkbox" type="checkbox" id="FadeOut"><span>Sanft leiser werden</span></label>
+                    <div class="fieldDescription">In der letzten Minute des Timers. Auf iPhone und iPad lässt sich die Lautstärke nicht ändern.</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label><input is="emby-checkbox" type="checkbox" id="ExtendButton"><span>Knopf „Noch 15 Minuten“</span></label>
+                    <div class="fieldDescription">Verlängert den Timer, auch noch 10 Minuten nach seinem Ablauf.</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label><input is="emby-checkbox" type="checkbox" id="AutoSleep"><span>Timer abends von selbst starten</span></label>
+                    <div class="fieldDescription">Erlaubt es den Benutzern. Einschalten und die Uhrzeit wählen muss es jeder selbst.</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label><input is="emby-checkbox" type="checkbox" id="RewindAfterPause"><span>Nach langen Pausen zurückspulen</span></label>
+                    <div class="fieldDescription">10 bis 30 Sekunden, je nach Länge der Pause. Ab 5 Minuten.</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
                     <label><input is="emby-checkbox" type="checkbox" id="ContinuePlaylist"><span>Playlist „Weiterhören“</span></label>
                     <div class="fieldDescription">Für Apps mit eigener Oberfläche, etwa auf dem Fire TV. Jeder Benutzer bekommt eine eigene, private Playlist. Sie beginnt beim zuletzt gehörten Stück. Braucht „Weiterhören“.</div>
                 </div>
@@ -45,7 +65,7 @@
     <script type="text/javascript">
         (function () {
             var id = 'b7a4f0de-2c51-4d0e-8f3a-6e19c5d27b48';
-            var fields = ['Resume', 'SortEpisodes', 'NextEpisode', 'SkipButtons', 'SleepTimer', 'Speed', 'ContinuePlaylist'];
+            var fields = ['Resume', 'SortEpisodes', 'NextEpisode', 'SkipButtons', 'SleepTimer', 'Speed', 'RewindAfterSleep', 'FadeOut', 'ExtendButton', 'AutoSleep', 'RewindAfterPause', 'ContinuePlaylist'];
             var page = document.querySelector('#HoerspielePage');
             var box = page.querySelector('#HoerspieleBibliotheken');
             page.addEventListener('pageshow', function () {

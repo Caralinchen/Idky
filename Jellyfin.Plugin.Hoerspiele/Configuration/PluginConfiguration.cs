@@ -23,6 +23,16 @@ public class PluginConfiguration : BasePluginConfiguration
 
     public bool ContinuePlaylist { get; set; } = true;
 
+    public bool RewindAfterSleep { get; set; } = true;
+
+    public bool RewindAfterPause { get; set; } = true;
+
+    public bool FadeOut { get; set; } = true;
+
+    public bool ExtendButton { get; set; } = true;
+
+    public bool AutoSleep { get; set; } = true;
+
     public bool IsEpisodeLibrary(string? name)
         => name is not null && (Libraries.Length > 0
             ? Libraries.Contains(name, StringComparer.OrdinalIgnoreCase)

@@ -61,7 +61,7 @@ with sync_playwright() as p:
     for size, mobile in (("pc", False), ("handy", True)):
         for entry in started():
             call(f"Hoerspiele/Weiter/{entry['Album']}", token=token, method="DELETE")
-        call("Hoerspiele/Einstellungen", {**call("Hoerspiele/Einstellungen", token=token)["Own"], "Rate": 1}, token)
+        call("Hoerspiele/Einstellungen", {**call("Hoerspiele/Einstellungen", token=token)["Own"], "Rate": 1, "RewindMinutes": 1, "AutoSleep": False}, token)
         context = browser.new_context(**(p.devices["Pixel 7"] if mobile else {"viewport": {"width": 1280, "height": 800}}), locale="de-DE")
         page = context.new_page()
         log = []
@@ -102,7 +102,49 @@ with sync_playwright() as p:
         until("Timer hält an", lambda: page.evaluate(f"{AUDIO}.paused"))
         page.evaluate("() => { const fake = Date.now; Date.now = () => fake() - 16 * 60000; }")
         assert not page.locator("#nowPlayingPage .hsSchlafKnopf.hsAn").count()
+        # Der Server merkt sich eine Minute früher, und auch hier geht es dort weiter.
+        until("Server zurückgespult", lambda: next((s for s in started() if s["Album"] == DIEB and s["Index"] == 0), None))
+        page.wait_for_timeout(1500)
         page.locator("#nowPlayingPage .btnPlayPause").click()
+        until("eine Minute zurück", lambda: plays(dieb[0]) and 0 < clock() < 12)
+
+        # Leiser werden, verlängern und nach Ablauf ohne Zurückspulen weiterhören.
+        more, volume = page.locator("#nowPlayingPage .hsNoch"), lambda: page.evaluate(f"{AUDIO}.volume")
+        loud, saved = volume(), page.evaluate("localStorage.getItem('volume')")
+        assert not more.is_visible()
+        page.locator("#nowPlayingPage .hsSchlafKnopf:visible").click()
+        page.locator(".hsDialog .hsWahl", has_text="5 Minuten").first.click()
+        until("Knopf Noch 15 Minuten", more.is_visible)
+        shift = lambda s: page.evaluate("s => { const old = Date.now; Date.now = () => old() + s * 1000; }", s)
+        shift(275)
+        until("leiser", lambda: 0 < volume() < loud * .6)
+        shot(size + "-noch")
+        more.click()
+        until("wieder laut", lambda: volume() == loud)
+        assert "1" in page.locator("#nowPlayingPage .hsSchlafKnopf").inner_text()
+        assert not page.evaluate(f"{AUDIO}.paused")
+        shift(16 * 60)
+        until("Timer hält wieder an", lambda: page.evaluate(f"{AUDIO}.paused") and volume() == loud)
+        assert page.evaluate("localStorage.getItem('volume')") == saved
+        here = song(), clock()
+        until("Knopf nach Ablauf", more.is_visible)
+        more.click()
+        until("weiter ohne Zurückspulen", lambda: song() == here[0] and clock() > here[1] + .5 and "15" in page.locator("#nowPlayingPage .hsSchlafKnopf").inner_text())
+        page.locator("#nowPlayingPage .hsSchlafKnopf:visible").click()
+        page.locator(".hsDialog .hsWahl", has_text="Aus").click()
+
+        # Lange Pause: 10 Sekunden zurück.
+        page.evaluate(f"{AUDIO}.currentTime = 25")
+        page.wait_for_timeout(1000)
+        page.locator("#nowPlayingPage .btnPlayPause").click()
+        until("Pause", lambda: page.evaluate(f"{AUDIO}.paused"))
+        page.wait_for_timeout(500)
+        shift(10 * 60)
+        page.locator("#nowPlayingPage .btnPlayPause").click()
+        until("nach langer Pause zurück", lambda: 14 < clock() < 22 and not page.evaluate(f"{AUDIO}.paused"))
+        while not plays(dieb[1]):
+            page.locator("#nowPlayingPage .btnNextTrack").click()
+            page.wait_for_timeout(2000)
         page.evaluate(f"{AUDIO}.currentTime = 20")
         page.wait_for_timeout(1500)
         page.locator("#nowPlayingPage .btnStop").evaluate("x => x.click()")
@@ -115,6 +157,10 @@ with sync_playwright() as p:
         page.wait_for_timeout(1500)
         page.locator(".hsStart").scroll_into_view_if_needed()
         shot(size + "-start")
+        # Andere Plugins setzen später noch Zeilen ein. Unsere rückt nach, ohne Fehler zu melden.
+        page.evaluate("""() => { const s = document.querySelector('.hsStart'), n = document.createElement('div'); n.className = 'verticalSection'; n.innerHTML = '<p>x</p>'; s.before(n); }""")
+        page.wait_for_timeout(1500)
+        assert page.locator(".hsStart .emby-scrollbuttons").count() <= 1
         assert "Stück 2 von 3" in card.first.inner_text(), card.first.inner_text()
         go(details(DIEB))
         resume = page.locator("#itemDetailPage:not(.hide) .hsWeiter button")
@@ -159,15 +205,35 @@ with sync_playwright() as p:
         entry.wait_for(timeout=10000)
         shot(size + "-menue")
         entry.click()
-        until("Einstellungen", lambda: page.locator(".hsDialog input").count() == 6)
+        until("Einstellungen", lambda: page.locator(".hsDialog input").count() >= 11)
         page.wait_for_timeout(500)
         shot(size + "-einstellungen")
         page.locator(".hsDialog input[data-schalter=Speed]").evaluate("x => x.click()")
         until("Schalter gespeichert", lambda: not call("Hoerspiele/Einstellungen", token=token)["Own"]["Speed"])
         page.locator(".hsDialog input[data-schalter=Speed]").evaluate("x => x.click()")
         until("Schalter zurück", lambda: call("Hoerspiele/Einstellungen", token=token)["Own"]["Speed"])
+        # Abends von selbst: Das Zeitfenster liegt um die jetzige Uhrzeit.
+        near = lambda h: page.evaluate("h => new Date(Date.now() + h * 36e5).toTimeString().slice(0, 5)", h)
+        page.locator(".hsDialog input[data-schalter=AutoSleep]").evaluate("x => x.click()")
+        page.locator(".hsDialog [data-wert=AutoFrom]").wait_for()
+        page.locator(".hsDialog [data-wert=AutoFrom]").fill(near(-1))
+        page.locator(".hsDialog [data-wert=AutoTo]").fill(near(1))
+        page.locator(".hsDialog [data-wert=AutoMinutes]").select_option("20")
+        until("Zeitfenster gespeichert", lambda: (lambda o: o["AutoSleep"] and o["AutoFrom"] == near(-1) and o["AutoTo"] == near(1) and o["AutoMinutes"] == 20)(call("Hoerspiele/Einstellungen", token=token)["Own"]))
+        page.locator(".hsDialog [data-wert=AutoMinutes]").scroll_into_view_if_needed()
+        shot(size + "-abends")
         page.keyboard.press("Escape")
         until("Dialog zu", lambda: not page.locator(".hsDialog").count())
+        go(details(DIEB))
+        page.locator("#itemDetailPage:not(.hide) .mainDetailButtons .btnPlay:visible").first.click()
+        until("Timer startet von selbst", lambda: page.evaluate("[...document.querySelectorAll('.hsSchlafKnopf')].some(x => /20|19/.test(x.innerText || x.textContent))"))
+        go("#/queue")
+        page.locator("#nowPlayingPage .hsSchlafKnopf:visible").click()
+        page.locator(".hsDialog .hsWahl", has_text="Aus").click()
+        page.locator("#nowPlayingPage .btnNextTrack").click()
+        until("nächstes Stück", lambda: plays(dieb[1]) and clock() > 1)
+        assert not page.locator("#nowPlayingPage .hsSchlafKnopf.hsAn").count(), "Timer startet trotz Aus wieder"
+        page.locator("#nowPlayingPage .btnStop").evaluate("x => x.click()")
         if os.environ.get("BUECHERREGAL"):
             assert page.evaluate("typeof window.buecherregalPlayer") != "undefined"
         bad = [x for x in log if "Hörspiele" in x or "PAGEERROR" in x]

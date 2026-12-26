@@ -10,7 +10,10 @@ namespace Jellyfin.Plugin.Hoerspiele;
 public sealed record ClientSettings(UserSettings Allowed, UserSettings Own);
 
 /// <summary>Stelle zum Weiterhören.</summary>
-public sealed record ResumePoint(Guid Album, string Name, string Series, Guid Track, int Index, int Count, long Ticks, double Percent, bool IsNext);
+public sealed record ResumePoint(Guid Album, string Name, string Series, Guid Track, int Index, int Count, long Ticks, double Percent, bool IsNext, long Rewind);
+
+/// <summary>Stelle, an der der Einschlaf-Timer angehalten hat.</summary>
+public sealed record SleepReport(Guid Track, long Ticks);
 
 /// <summary>Eine Folge mit ihren Stücken.</summary>
 public sealed record EpisodeInfo(bool IsEpisode, Guid Album, IReadOnlyList<Guid> Tracks, ResumePoint? Resume, Guid? Next);
@@ -92,6 +95,28 @@ public class HoerspieleController : ControllerBase
         return NoContent();
     }
 
+    /// <summary>Meldet, dass der Einschlaf-Timer angehalten hat.</summary>
+    [HttpPost("Schlaf")]
+    public ActionResult Slept([FromBody, Required] SleepReport report)
+    {
+        if (CurrentUser() is not { } user)
+        {
+            return Forbid();
+        }
+
+        var o = Plugin.Options;
+        var own = _store.Get(user.Id).Settings;
+        if (o.Resume && o.SleepTimer && o.RewindAfterSleep && own.RewindAfterSleep
+            && _index.AlbumOf(_library.GetItemById(report.Track)) is { } album && album.IsVisible(user))
+        {
+            var tracks = EpisodeIndex.Tracks(album).Select(t => (t.Id, t.RunTimeTicks ?? 0)).ToList();
+            _store.Update(user.Id, s => Listening.Sleep(s, album.Id, tracks, report.Track, report.Ticks, own.RewindMinutes * TimeSpan.TicksPerMinute, DateTime.UtcNow));
+            _playlist.Schedule(user.Id);
+        }
+
+        return NoContent();
+    }
+
     [HttpGet("Folge/{itemId}")]
     public ActionResult<EpisodeInfo> GetEpisode([FromRoute, Required] Guid itemId)
     {
@@ -122,7 +147,12 @@ public class HoerspieleController : ControllerBase
                 SkipButtons = o.SkipButtons,
                 SleepTimer = o.SleepTimer,
                 Speed = o.Speed,
-                ContinuePlaylist = o.ContinuePlaylist && o.Resume
+                ContinuePlaylist = o.ContinuePlaylist && o.Resume,
+                RewindAfterPause = o.RewindAfterPause,
+                RewindAfterSleep = o.RewindAfterSleep && o.SleepTimer,
+                FadeOut = o.FadeOut && o.SleepTimer,
+                ExtendButton = o.ExtendButton && o.SleepTimer,
+                AutoSleep = o.AutoSleep && o.SleepTimer
             },
             own);
     }
@@ -145,7 +175,11 @@ public class HoerspieleController : ControllerBase
 
         var all = tracks.Sum(t => t.RunTimeTicks ?? 0);
         var heard = tracks.Take(index).Sum(t => t.RunTimeTicks ?? 0) + p.Ticks;
-        return new ResumePoint(album.Id, album.Name ?? string.Empty, episode.Series, p.Track, index, tracks.Count, p.Ticks, all > 0 ? Math.Round(100d * heard / all, 1) : 0, p.IsNext);
+        var state = _store.Get(user.Id);
+        var rewind = Plugin.Options.RewindAfterPause && state.Settings.RewindAfterPause && !p.IsNext && state.Slept?.Album != p.Album
+            ? Listening.AfterPause(DateTime.UtcNow - p.Updated)
+            : 0;
+        return new ResumePoint(album.Id, album.Name ?? string.Empty, episode.Series, p.Track, index, tracks.Count, p.Ticks, all > 0 ? Math.Round(100d * heard / all, 1) : 0, p.IsNext, rewind);
     }
 
     private User? CurrentUser()

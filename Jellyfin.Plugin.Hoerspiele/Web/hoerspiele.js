@@ -16,6 +16,11 @@ const words = {
     back: ['30 Sekunden zurück', 'Back 30 seconds'], forward: ['30 Sekunden vor', 'Forward 30 seconds'], sleep: ['Einschlaf-Timer', 'Sleep timer'], speed: ['Tempo', 'Speed'],
     off: ['Aus', 'Off'], minutes: ['Minuten', 'minutes'], end: ['Ende der Folge', 'End of episode'], left: ['noch', 'left:'], min: ['Min.', 'min'], normal: ['Normal', 'Normal'],
     settings: ['Hörspiele', 'Audio dramas'], close: ['Schließen', 'Close'], play: ['Abspielen', 'Play'], remove: ['Aus der Liste entfernen', 'Remove from list'],
+    more: ['Noch 15 Minuten', '15 more minutes'], auto: ['Einschlaf-Timer gestartet', 'Sleep timer started'], from: ['Von', 'From'], to: ['Bis', 'To'], length: ['Dauer', 'Duration'], amount: ['Wie weit', 'How far'],
+    minute: ['Minute', 'minute'],
+    sBackSleep: ['Nach dem Einschlaf-Timer ein Stück zurückspulen', 'Rewind after the sleep timer'], sBackPause: ['Nach langen Pausen 10 bis 30 Sekunden zurückspulen', 'Rewind 10 to 30 seconds after long pauses'],
+    sFade: ['In der letzten Minute des Timers leiser werden', 'Fade out during the last minute of the timer'], sMore: ['Knopf „Noch 15 Minuten“', 'Button “15 more minutes”'],
+    sAuto: ['Einschlaf-Timer abends von selbst starten', 'Start the sleep timer automatically at night'],
     asleep: ['Einschlaf-Timer: Wiedergabe angehalten', 'Sleep timer: playback paused'], failed: ['Das hat nicht geklappt. Bitte noch einmal versuchen.', 'That did not work. Please try again.'],
     sResume: ['„Weiterhören“ auf der Startseite und bei jeder Folge', 'Show “Continue listening” on the home page and on episodes'],
     sNext: ['Nach dem Ende die nächste Folge abspielen', 'Play the next episode automatically'], sSkip: ['Knöpfe für 30 Sekunden vor und zurück', 'Buttons to skip 30 seconds'],
@@ -26,12 +31,12 @@ const t = key => words[key][de() ? 0 : 1];
 
 const api = () => window.ApiClient;
 const ready = () => !!api()?.getCurrentUserId?.();
-const call = (type, path, body) => api().ajax({ type, url: api().getUrl('Hoerspiele/' + path), dataType: type === 'DELETE' ? undefined : 'json', ...(body ? { data: JSON.stringify(body), contentType: 'application/json' } : {}) });
+const call = (type, path, body) => api().ajax({ type, url: api().getUrl('Hoerspiele/' + path), dataType: type === 'DELETE' || path === 'Schlaf' ? undefined : 'json', ...(body ? { data: JSON.stringify(body), contentType: 'application/json' } : {}) });
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 const plain = id => String(id || '').replace(/-/g, '').toLowerCase();
 
 let manager, toast, settings = null, settingsUser = null;
-const features = { Resume: 0, NextEpisode: 0, SkipButtons: 0, SleepTimer: 0, Speed: 0, ContinuePlaylist: 0 };
+const features = { Resume: 0, NextEpisode: 0, SkipButtons: 0, SleepTimer: 0, Speed: 0, RewindAfterSleep: 0, FadeOut: 0, ExtendButton: 0, AutoSleep: 0, RewindAfterPause: 0, ContinuePlaylist: 0 };
 const on = key => !!settings && settings.Allowed[key] && settings.Own[key];
 async function loadSettings(force) {
     if (!ready()) return null;
@@ -57,6 +62,14 @@ body.hsLaeuft.hsSprung #nowPlayingPage .btnRewind,body.hsLaeuft.hsSprung #nowPla
 body.hsLaeuft .hsLeiste{display:flex}
 .layout-desktop .hsLeiste{justify-content:flex-start}
 .hsKarten{display:flex}
+.hsNoch{display:none!important}
+body.hsLaeuft.hsSchlaf.hsMehr .hsNoch{display:inline-flex!important;margin:0}
+.hsLeiste{flex-wrap:wrap;align-items:center}
+.hsWerte{display:flex;flex-wrap:wrap;gap:.6em 1em;padding:0 1.2rem .4em 3.4rem;margin-top:-.4em}
+.hsWerte.hsAus{display:none}
+.hsWerte label{display:flex;flex-direction:column;font-size:.85em}
+.hsWerte select,.hsWerte input{font-size:1.1em;padding:.4em;margin-top:.2em;color:inherit;background:rgba(128,128,128,.2);border:1px solid rgba(128,128,128,.4);border-radius:.2em;color-scheme:dark light}
+.hsWerte option{color:#000;background:#fff}
 .hsWert{font-size:.85rem;margin:0 .3em;font-weight:500;white-space:nowrap}
 .hsKnopf.hsAn{color:#00a4dc}
 .hsHuelle{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.6)}
@@ -77,7 +90,7 @@ document.head.append(style);
 // ---------- Player ----------
 const player = () => manager?.getCurrentPlayer?.();
 const isLocal = p => !!p && p.isLocalPlayer && p.id === 'htmlaudioplayer';
-let playing = null, sleep = null, tick = null;
+let playing = null, sleep = null;
 
 const episodes = new Map();
 async function episodeOf(item) {
@@ -102,11 +115,11 @@ async function tracksOf(ids) {
     return ids.map(id => found.get(plain(id))).filter(Boolean);
 }
 
-async function playEpisode(albumId, trackId, ticks) {
+async function playEpisode({ Album: albumId, Track: trackId, Ticks: ticks, Rewind: rewind }) {
     try {
         const info = await call('GET', 'Folge/' + albumId), items = await tracksOf(info.Tracks);
-        const start = Math.max(0, items.findIndex(i => plain(i.Id) === plain(trackId)));
-        await manager.play({ items, startIndex: start, startPositionTicks: ticks || 0, serverId: api().serverId() });
+        const start = walk(items, Math.max(0, items.findIndex(i => plain(i.Id) === plain(trackId))), (ticks || 0) - (rewind || 0));
+        await manager.play({ items, startIndex: start.index, startPositionTicks: start.ticks, serverId: api().serverId() });
     } catch (error) {
         console.error('Hörspiele: Wiedergabe nicht gestartet', error);
         toast?.(t('failed'));
@@ -138,6 +151,7 @@ async function onStart(e, p, state) {
     const slipped = sleep?.album && info && playing && plain(playing.info.Next) === plain(info.Album);
     playing = info ? { id: item.Id, album: plain(info.Album), info } : null;
     applySpeed(p);
+    paused = null;
     if (sleep?.album && sleep.album !== playing?.album) setSleep(null);
     if (!playing && sleep) setSleep(null);
     paint();
@@ -146,13 +160,14 @@ async function onStart(e, p, state) {
         manager.pause(p);
         toast?.(t('asleep'));
     } else if (playing) {
+        autoSleep();
         await stopAtEnd(p);
         await followUp(p);
     }
 }
 
 function finish() {
-    playing = null;
+    playing = paused = slept = null;
     if (sleep) setSleep(null);
     paint();
 }
@@ -183,37 +198,123 @@ async function stopAtEnd(p) {
 
 function setSleep(value) {
     sleep = value;
-    clearInterval(tick);
-    if (sleep?.until) tick = setInterval(checkSleep, 1000);
+    if (value) slept = null;
+    fade();
     paint();
 }
-function checkSleep() {
-    if (!sleep?.until) return;
-    if (Date.now() >= sleep.until) {
-        const p = player();
-        setSleep(null);
-        if (p && !manager.paused(p)) {
-            manager.pause(p);
-            toast?.(t('asleep'));
+
+const inWindow = () => {
+    const now = new Date(Date.now()), time = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0'), { AutoFrom: from, AutoTo: to } = settings.Own;
+    return from <= to ? time >= from && time < to : time >= from || time < to;
+};
+// Startet den Timer abends von selbst. Wer ihn ausschaltet, hat bis zum nächsten Abend Ruhe.
+let declined = false;
+function autoSleep() {
+    if (!on('SleepTimer') || !on('AutoSleep')) return;
+    if (!inWindow()) { declined = false; return; }
+    const p = player();
+    if (declined || sleep || !playing || !p?.isLocalPlayer || manager.paused(p)) return;
+    const minutes = settings.Own.AutoMinutes;
+    setSleep({ until: Date.now() + minutes * 60000, minutes });
+    toast?.(`${t('auto')}: ${minutes} ${t('minutes')}`);
+}
+
+// Leiser werden in der letzten Minute. Jellyfin würde jede Änderung als Lautstärke des Benutzers speichern,
+// deshalb kommt sie währenddessen nicht bei Jellyfin an.
+let faded = null;
+document.addEventListener('volumechange', e => { if (faded && e.target === faded.audio) e.stopImmediatePropagation(); }, true);
+function fade() {
+    const audio = document.querySelector('.mediaPlayerAudio'), left = sleep?.until ? sleep.until - Date.now() : Infinity;
+    if (audio && left < 60000 && !sleep.loud && on('FadeOut') && isLocal(player())) {
+        faded ??= { audio, base: audio.volume, last: audio.volume };
+        clearTimeout(faded.done);
+        faded.done = null;
+        if (Math.abs(audio.volume - faded.last) > .02) {
+            // Von Hand lauter oder leiser gestellt: Das gilt, und dieser Timer blendet nicht mehr aus.
+            sleep.loud = true;
+            faded = null;
+            audio.dispatchEvent(new Event('volumechange'));
+            return;
         }
-    } else paint();
+        audio.volume = Math.max(0, faded.base * Math.max(.03, left / 60000));
+        faded.last = audio.volume;
+    } else if (faded && !faded.done) {
+        faded.audio.volume = faded.last = faded.base;
+        const old = faded;
+        old.done = setTimeout(() => { if (faded === old) faded = null; }, 400);
+    }
+}
+
+let paused = null, slept = null;
+const EXTRA = 15, AFTER = 10 * 60000;
+function fallAsleep(p) {
+    const ticks = manager.getCurrentTicks(p), track = playing.id;
+    manager.pause(p);
+    setSleep(null);
+    slept = { at: Date.now() };
+    paused = { at: Date.now(), ticks };
+    toast?.(t('asleep'));
+    paint();
+    if (on('RewindAfterSleep')) call('POST', 'Schlaf', { Track: track, Ticks: Math.round(ticks) }).catch(error => console.warn('Hörspiele: Stelle nicht zurückgesetzt', error));
+}
+let minute = 0;
+setInterval(() => {
+    if (sleep?.until) {
+        const p = player();
+        if (Date.now() < sleep.until) { fade(); paint(); } else if (p && playing && !manager.paused(p)) fallAsleep(p); else setSleep(null);
+    } else if (playing && ++minute % 20 === 0) {
+        autoSleep();
+        if (slept) paint();
+    }
+}, 1000);
+
+// Verlängert den laufenden Timer oder spielt nach seinem Ablauf ohne Zurückspulen weiter.
+function extend() {
+    const p = player();
+    if (sleep?.until) return setSleep({ until: sleep.until + EXTRA * 60000, minutes: 0 });
+    if (!p || !playing) return;
+    paused = slept = null;
+    setSleep({ until: Date.now() + EXTRA * 60000, minutes: EXTRA });
+    manager.unpause(p);
+}
+
+const pauseBack = ms => ms < 5 * 60000 ? 0 : ms < 30 * 60000 ? 10 : ms < 180 * 60000 ? 20 : 30;
+function onPause(p) {
+    if (playing && !paused) paused = { at: Date.now(), ticks: manager.getCurrentTicks(p) };
+}
+function onUnpause(p) {
+    const from = paused, asleep = slept;
+    paused = slept = null;
+    if (!playing) return;
+    // Wer in der Pause selbst gesprungen ist, bleibt dort.
+    if (from && Math.abs(manager.getCurrentTicks(p) - from.ticks) < 3e7) {
+        const back = asleep ? (on('RewindAfterSleep') ? settings.Own.RewindMinutes * 60 : 0) : on('RewindAfterPause') ? pauseBack(Date.now() - from.at) : 0;
+        if (back) skip(-back);
+    }
+    autoSleep();
+    paint();
+}
+
+// Geht von einer Stelle aus vor oder zurück, auch über mehrere Stücke derselben Folge.
+function walk(list, index, ticks) {
+    const same = other => other && plain(other.AlbumId) === plain(list[index].AlbumId), length = () => list[index].RunTimeTicks || 0;
+    while (ticks < 0 && same(list[index - 1]) && list[index - 1].RunTimeTicks) ticks += list[--index].RunTimeTicks;
+    while (length() && ticks >= length() && list[index + 1]) {
+        ticks = same(list[index + 1]) ? ticks - length() : 0;
+        index++;
+    }
+    return { index, ticks: Math.round(Math.min(Math.max(0, ticks), length() ? Math.max(0, length() - 1e7) : Infinity)) };
 }
 
 let jump = null;
 async function skip(seconds) {
-    const p = player(), item = manager.currentItem(p);
-    if (!p || !item) return;
-    const now = manager.getCurrentTicks(p), length = item.RunTimeTicks || 0, target = now + seconds * 1e7;
-    const list = await manager.getPlaylist(p), here = manager.getCurrentPlaylistIndex(p);
-    const go = (other, ticks) => {
-        jump = other;
-        other.playOptions = { ...other.playOptions, startPositionTicks: Math.round(Math.max(0, ticks)) };
-        manager.setCurrentPlaylistItem(other.PlaylistItemId, p);
-    };
-    const same = other => other && plain(other.AlbumId) === plain(item.AlbumId);
-    if (target < 0 && same(list[here - 1]) && list[here - 1].RunTimeTicks) return go(list[here - 1], list[here - 1].RunTimeTicks + target);
-    if (length && target >= length && list[here + 1]) return go(list[here + 1], same(list[here + 1]) ? Math.min(target - length, (list[here + 1].RunTimeTicks || 0) / 2) : 0);
-    manager.seek(Math.min(Math.max(0, target), length ? length - 1e7 : target), p);
+    const p = player();
+    if (!p || !manager.currentItem(p)) return;
+    const now = manager.getCurrentTicks(p), list = await manager.getPlaylist(p), here = manager.getCurrentPlaylistIndex(p), goal = walk(list, here, now + seconds * 1e7);
+    if (goal.index === here) return manager.seek(goal.ticks, p);
+    jump = list[goal.index];
+    jump.playOptions = { ...jump.playOptions, startPositionTicks: goal.ticks };
+    manager.setCurrentPlaylistItem(jump.PlaylistItemId, p);
 }
 
 // ---------- Knöpfe ----------
@@ -232,6 +333,14 @@ const makeForward = () => button('hsSprungKnopf', 'forward_30', t('forward'), ()
 const makeSleep = () => button('hsSchlafKnopf', 'bedtime', t('sleep'), sleepMenu);
 const makeSpeed = () => button('hsTempoKnopf', 'speed', t('speed'), speedMenu);
 
+function makeMore() {
+    const holder = el('div');
+    holder.innerHTML = '<button is="emby-button" type="button" class="hsNoch raised emby-button"><span></span></button>';
+    holder.querySelector('span').textContent = t('more');
+    holder.firstChild.addEventListener('click', extend);
+    return holder.firstChild;
+}
+
 function addButtons() {
     for (const page of document.querySelectorAll('#nowPlayingPage')) {
         if (page.querySelector('.hsKnopf')) continue;
@@ -240,7 +349,7 @@ function addButtons() {
         box.querySelector('.btnPreviousTrack')?.before(makeBack());
         box.querySelector('.btnNextTrack')?.after(makeForward());
         const row = el('div', 'hsLeiste');
-        row.append(makeSpeed(), makeSleep());
+        row.append(makeSpeed(), makeSleep(), makeMore());
         box.parentNode.after(row);
     }
     const bar = document.querySelector('.nowPlayingBar');
@@ -258,6 +367,7 @@ function paint() {
     body.toggle('hsSprung', on('SkipButtons'));
     body.toggle('hsSchlaf', on('SleepTimer') && !!player()?.isLocalPlayer);
     body.toggle('hsTempo', on('Speed') && local);
+    body.toggle('hsMehr', on('ExtendButton') && !!(sleep?.until || slept && Date.now() - slept.at < AFTER));
     const rate = settings?.Own.Rate || 1, minutes = sleep?.until ? Math.max(1, Math.ceil((sleep.until - Date.now()) / 60000)) : 0;
     const put = (node, text) => { if (node && node.textContent !== text) node.textContent = text; };
     for (const b of document.querySelectorAll('.hsTempoKnopf')) {
@@ -281,7 +391,7 @@ function dialog(title, fill) {
     const keys = e => {
         if (e.key === 'Escape' || e.key === 'Back') { e.preventDefault(); e.stopPropagation(); close(); }
         if (e.key === 'Tab') {
-            const all = [...box.querySelectorAll('button,input')], first = all[0], last = all.at(-1);
+            const all = [...box.querySelectorAll('button,input,select')], first = all[0], last = all.at(-1);
             if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); } else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
         }
     };
@@ -321,15 +431,36 @@ function sleepMenu() {
     const changed = async () => { const p = player(); await stopAtEnd(p); if (p && !sleep?.album) await followUp(p); };
     const until = minutes => () => { setSleep({ until: Date.now() + minutes * 60000, minutes }); changed(); };
     menu(sleep?.until ? `${t('sleep')} (${t('left')} ${Math.max(1, Math.ceil((sleep.until - Date.now()) / 60000))} ${t('min')})` : t('sleep'), [
-        { name: t('off'), selected: !sleep, action: () => { setSleep(null); changed(); } },
+        { name: t('off'), selected: !sleep, action: () => { declined = true; setSleep(null); changed(); } },
         ...[5, 10, 15, 30, 45, 60, 90].map(m => ({ name: m + ' ' + t('minutes'), selected: sleep?.minutes === m, action: until(m) })),
         { name: t('end'), selected: !!sleep?.album, action: () => { if (playing) { setSleep({ album: playing.album }); changed(); } } }
     ]);
 }
 
+// Werte unter einem Schalter: Auswahl oder Uhrzeit.
+function valuesFor(key) {
+    const minutes = list => list.map(m => [m, `${m} ${t(m === 1 ? 'minute' : 'minutes')}`]);
+    const fields = { RewindAfterSleep: [['RewindMinutes', 'amount', minutes([1, 3, 5, 10])]], AutoSleep: [['AutoFrom', 'from'], ['AutoTo', 'to'], ['AutoMinutes', 'length', minutes([15, 20, 30, 45, 60, 90])]] }[key];
+    if (!fields) return null;
+    const row = el('div', 'hsWerte');
+    for (const [name, label, choices] of fields) {
+        const holder = el('label', '', t(label)), field = el(choices ? 'select' : 'input');
+        if (choices) for (const [value, text] of choices) field.append(new Option(text, value)); else field.type = 'time';
+        field.value = settings.Own[name];
+        field.dataset.wert = name;
+        field.addEventListener('change', async () => {
+            if (!field.value) { field.value = settings.Own[name]; return; }
+            try { await saveSettings({ [name]: choices ? Number(field.value) : field.value }); autoSleep(); } catch { field.value = settings.Own[name]; toast?.(t('failed')); }
+        });
+        holder.append(field);
+        row.append(holder);
+    }
+    return row;
+}
+
 async function settingsDialog() {
     try { await loadSettings(true); } catch { return toast?.(t('failed')); }
-    const labels = { Resume: 'sResume', NextEpisode: 'sNext', SkipButtons: 'sSkip', SleepTimer: 'sSleep', Speed: 'sSpeed', ContinuePlaylist: 'sList' };
+    const labels = { Resume: 'sResume', NextEpisode: 'sNext', SkipButtons: 'sSkip', SleepTimer: 'sSleep', Speed: 'sSpeed', ContinuePlaylist: 'sList', RewindAfterSleep: 'sBackSleep', RewindAfterPause: 'sBackPause', FadeOut: 'sFade', ExtendButton: 'sMore', AutoSleep: 'sAuto' };
     dialog(t('settings'), (box, close) => {
         for (const key of Object.keys(features)) {
             if (!settings.Allowed[key]) continue;
@@ -340,9 +471,11 @@ async function settingsDialog() {
             input.checked = settings.Own[key];
             input.dataset.schalter = key;
             input.addEventListener('change', async () => {
-                try { await saveSettings({ [key]: input.checked }); applySpeed(player()); } catch { input.checked = !input.checked; toast?.(t('failed')); }
+                try { await saveSettings({ [key]: input.checked }); applySpeed(player()); values?.classList.toggle('hsAus', !input.checked); autoSleep(); } catch { input.checked = !input.checked; toast?.(t('failed')); }
             });
             box.append(row);
+            const values = valuesFor(key);
+            if (values) { values.classList.toggle('hsAus', !input.checked); box.append(values); }
         }
         const done = el('div', 'hsZu');
         done.innerHTML = '<button is="emby-button" type="button" class="raised button-submit block emby-button"><span></span></button>';
@@ -366,7 +499,7 @@ async function detailPage(page) {
         const r = info.Resume, row = el('div', 'hsWeiter');
         row.innerHTML = '<button is="emby-button" type="button" class="raised button-submit emby-button"><span class="material-icons play_arrow" aria-hidden="true"></span><span></span></button>';
         row.querySelector('span:last-child').textContent = `${t('resume')}: ${t('track')} ${r.Index + 1} ${t('of')} ${r.Count}, ${clock(r.Ticks)}`;
-        row.firstChild.addEventListener('click', () => playEpisode(r.Album, r.Track, r.Ticks));
+        row.firstChild.addEventListener('click', () => playEpisode(r));
         page.querySelector('.mainDetailButtons')?.after(row);
     } catch (error) {
         console.warn('Hörspiele: Hörstand nicht geladen', error);
@@ -391,14 +524,17 @@ function card(r) {
     if (r.IsNext) c.querySelector('.innerCardFooter').remove(); else c.querySelector('.itemProgressBarForeground').style.width = r.Percent + '%';
     play.title = t('play');
     play.setAttribute('aria-label', `${t('resume')}: ${r.Name}`);
-    play.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); playEpisode(r.Album, r.Track, r.Ticks); });
+    play.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); playEpisode(r); });
     return c;
 }
 function placeHome(home, section) {
     const all = [...home.children].filter(x => x !== section && !x.classList.contains('hide') && x.childElementCount);
     // Direkt hinter "Weiterschauen", sonst hinter "Meine Medien".
     const at = all.find(x => /weiterschauen|continue watching/i.test(x.querySelector('.sectionTitle')?.textContent || '')) || all[0];
-    if (at ? at.nextElementSibling !== section : section.parentNode !== home) at ? at.after(section) : home.append(section);
+    if (at ? at.nextElementSibling === section : section.parentNode === home) return;
+    // Beim Einsetzen legt Jellyfin neue Blätter-Pfeile an. Alte fänden ihre Leiste nicht mehr und meldeten Fehler.
+    section.querySelectorAll('.emby-scrollbuttons').forEach(x => x.remove());
+    at ? at.after(section) : home.append(section);
 }
 async function homePage(refresh) {
     const home = document.querySelector('#indexPage:not(.hide) #homeTab .sections');
@@ -482,6 +618,8 @@ window.hoerspielePlugin = async () => class {
         const watch = p => {
             if (!p || known.has(p)) return;
             known.add(p);
+            parts.events.on(p, 'pause', () => onPause(p));
+            parts.events.on(p, 'unpause', () => onUnpause(p));
             parts.events.on(p, 'playbackstop', (e, state) => stopped(state?.NextItem || state?.NextMediaType));
         };
         parts.events.on(manager, 'playbackstop', (e, info) => { if (!known.has(info?.player)) stopped(info?.nextItem); });
