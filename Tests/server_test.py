@@ -41,14 +41,14 @@ def albums():
     songs = call(f"Items?userId={me}&recursive=true&includeItemTypes=Audio")["TotalRecordCount"]
     if songs < 17 and time.time() - again[0] > 25:
         call("Library/Refresh", "POST"); again[0] = time.time()
-    return found if len(found) == 7 and songs == 17 else None
+    return found if len(found) == 7 and songs == 17 and all(a.get("AlbumArtist") for a in found) else None
 try:
     wait("Scan", albums, 200)
 finally:
     print("Bibliotheken:", [(f["Name"], f["Locations"]) for f in call("Library/VirtualFolders")], "Stücke:", call(f"Items?userId={me}&recursive=true&includeItemTypes=Audio")["TotalRecordCount"])
-    print("Alben:", sorted((a["AlbumArtist"], a["Name"], a.get("SortName")) for a in call(f"Items?userId={me}&recursive=true&includeItemTypes=MusicAlbum&fields=SortName")["Items"]))
+    print("Alben:", sorted((a.get("AlbumArtist") or "", a["Name"], a.get("SortName")) for a in call(f"Items?userId={me}&recursive=true&includeItemTypes=MusicAlbum&fields=SortName")["Items"]))
 want = ["Krimikiste 1: Die rote Lampe", "Krimikiste 2: Der leise Dieb", "10/Das alte Boot", "Folge 11: Zwei Uhren", "Adventskalender"]
-crimes = lambda: [a["Name"] for a in albums() or [] if a["AlbumArtist"] == "Krimikiste"]
+crimes = lambda: [a["Name"] for a in albums() or [] if a.get("AlbumArtist") == "Krimikiste"]
 wait("Reihenfolge nach Name", lambda: crimes() == want, 90)
 print("Reihenfolge stimmt")
 ids = {a["Name"]: a["Id"] for a in albums()}
