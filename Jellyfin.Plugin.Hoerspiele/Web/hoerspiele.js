@@ -437,7 +437,7 @@ function sleepMenu() {
     const changed = async () => { const p = player(); await stopAtEnd(p); if (p && !sleep?.album) await followUp(p); };
     const until = minutes => () => { setSleep({ until: Date.now() + minutes * 60000, minutes }); changed(); };
     menu(sleep?.until ? `${t('sleep')} (${t('left')} ${Math.max(1, Math.ceil((sleep.until - Date.now()) / 60000))} ${t('min')})` : t('sleep'), [
-        { name: t('off'), selected: !sleep, action: () => { declined = true; setSleep(null); changed(); } },
+        { name: t('off'), selected: !sleep, action: () => { declined = on('AutoSleep') && inWindow(); setSleep(null); changed(); } },
         ...[5, 10, 15, 30, 45, 60, 90].map(m => ({ name: m + ' ' + t('minutes'), selected: sleep?.minutes === m, action: until(m) })),
         { name: t('end'), selected: !!sleep?.album, action: () => { if (playing) { setSleep({ album: playing.album }); changed(); } } }
     ]);
@@ -477,7 +477,7 @@ async function settingsDialog() {
             input.checked = settings.Own[key];
             input.dataset.schalter = key;
             input.addEventListener('change', async () => {
-                try { await saveSettings({ [key]: input.checked }); applySpeed(player()); values?.classList.toggle('hsAus', !input.checked); autoSleep(); } catch { input.checked = !input.checked; toast?.(t('failed')); }
+                try { await saveSettings({ [key]: input.checked }); applySpeed(player()); values?.classList.toggle('hsAus', !input.checked); if (key === 'AutoSleep') { declined = false; autoSleep(); } } catch { input.checked = !input.checked; toast?.(t('failed')); }
             });
             box.append(row);
             const values = valuesFor(key);
