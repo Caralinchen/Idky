@@ -33,17 +33,19 @@ plugin = next(p for p in call("Plugins") if p["Name"] == "Hörspiele")
 print("Plugin:", plugin["Version"], plugin["Status"])
 assert plugin["Status"] == "Active"
 for name, path in (("Hörspiele", "/medien/hoerspiele"), ("Musik", "/medien/musik")):
-    call(f"Library/VirtualFolders?name={urllib.parse.quote(name)}&collectionType=music&refreshLibrary=true", "POST", {"LibraryOptions": {"PathInfos": [{"Path": path}], "TypeOptions": [{"Type": t, "MetadataFetchers": [], "ImageFetchers": []} for t in ("MusicAlbum", "MusicArtist", "Audio")]}})
+    call(f"Library/VirtualFolders?name={urllib.parse.quote(name)}&collectionType=music&refreshLibrary=false", "POST", {"LibraryOptions": {"PathInfos": [{"Path": path}], "TypeOptions": [{"Type": t, "MetadataFetchers": [], "ImageFetchers": []} for t in ("MusicAlbum", "MusicArtist", "Audio")]}})
+call("Library/Refresh", "POST")
 again = [time.time()]
 def albums():
     found = call(f"Items?userId={me}&recursive=true&includeItemTypes=MusicAlbum&sortBy=SortName&fields=SortName")["Items"]
-    songs = call(f"Items?userId={me}&recursive=true&includeItemTypes=Audio&limit=0")["TotalRecordCount"]
+    songs = call(f"Items?userId={me}&recursive=true&includeItemTypes=Audio")["TotalRecordCount"]
     if songs < 17 and time.time() - again[0] > 25:
         call("Library/Refresh", "POST"); again[0] = time.time()
     return found if len(found) == 7 and songs == 17 else None
 try:
     wait("Scan", albums, 200)
 finally:
+    print("Bibliotheken:", [(f["Name"], f["Locations"]) for f in call("Library/VirtualFolders")], "Stücke:", call(f"Items?userId={me}&recursive=true&includeItemTypes=Audio")["TotalRecordCount"])
     print("Alben:", sorted((a["AlbumArtist"], a["Name"], a.get("SortName")) for a in call(f"Items?userId={me}&recursive=true&includeItemTypes=MusicAlbum&fields=SortName")["Items"]))
 want = ["Krimikiste 1: Die rote Lampe", "Krimikiste 2: Der leise Dieb", "10/Das alte Boot", "Folge 11: Zwei Uhren", "Adventskalender"]
 crimes = lambda: [a["Name"] for a in albums() or [] if a["AlbumArtist"] == "Krimikiste"]
