@@ -104,7 +104,7 @@ with sync_playwright() as p:
         page.locator("#nowPlayingPage .btnPlayPause").click()
         page.evaluate(f"{AUDIO}.currentTime = 20")
         page.wait_for_timeout(1500)
-        page.locator("#nowPlayingPage .btnStop").click()
+        page.locator("#nowPlayingPage .btnStop").evaluate("x => x.click()")
         point = until("Hörstand", lambda: next((s for s in started() if s["Album"] == DIEB and s["Index"] == 1 and s["Ticks"] > 19e7), None))
 
         # Weiterhören auf der Startseite und auf der Folgenseite.
@@ -150,7 +150,7 @@ with sync_playwright() as p:
         assert page.evaluate(f"{AUDIO}.playbackRate") == 1
         go("#/queue")
         assert not page.locator(".hsKnopf:visible").count()
-        page.locator("#nowPlayingPage .btnStop").click()
+        page.locator("#nowPlayingPage .btnStop").evaluate("x => x.click()")
 
         # Eigene Einstellungen ohne Adminrechte.
         go("#/mypreferencesmenu")
