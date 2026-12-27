@@ -1,5 +1,9 @@
 # Änderungen
 
+## 1.1.1.0
+
+- „Weiterhören“ steht auf der Startseite direkt unter „Weiterschauen“, auch mit dem Plugin „Home Screen Sections“
+
 ## 1.1.0.0
 
 - Nach dem Einschlaf-Timer geht es beim Weiterhören ein paar Minuten früher los

@@ -160,6 +160,20 @@ with sync_playwright() as p:
         # Andere Plugins setzen später noch Zeilen ein. Unsere rückt nach, ohne Fehler zu melden.
         page.evaluate("""() => { const s = document.querySelector('.hsStart'), n = document.createElement('div'); n.className = 'verticalSection'; n.innerHTML = '<p>x</p>'; s.before(n); }""")
         page.wait_for_timeout(1500)
+        # So baut das Plugin "Home Screen Sections" die Startseite: andere Namen, Reihenfolge über CSS, Ladeanzeige vorn.
+        page.evaluate("""() => {
+            const home = document.querySelector('.hsStart').parentNode, own = [...home.children].filter(x => !x.classList.contains('hsStart'));
+            home.style.cssText = 'display:flex;flex-direction:column';
+            own.forEach(x => { x.style.order = 5; });
+            const add = (cls, name, order) => { const n = document.createElement('div'); n.className = 'verticalSection hssTest ' + cls; n.style.order = order; n.innerHTML = name ? `<h2 class="sectionTitle">${name}</h2><p>x</p>` : '<p></p>'; home.prepend(n); };
+            add('NextUp', 'Als Nächstes', 2); add('ContinueWatching', 'Weiter ansehen', 1); add('MyMedia', 'Meine Medien', 0); add('', '', 2147000000);
+        }""")
+        page.wait_for_timeout(1200)
+        shot(size + "-reihenfolge")
+        tops = page.evaluate("['.MyMedia', '.ContinueWatching', '.hsStart', '.NextUp'].map(x => document.querySelector('.sections ' + x).getBoundingClientRect().top)")
+        assert tops == sorted(tops) and len(set(tops)) == 4, tops
+        page.evaluate("document.querySelector('.sections').style.cssText = ''; document.querySelectorAll('.hssTest').forEach(x => x.remove())")
+        page.wait_for_timeout(1200)
         # Schnell hintereinander neu zeichnen: Jellyfins eigene Pfeile meldeten hier Fehler.
         for _ in range(6):
             page.evaluate("document.querySelector('#indexPage').dispatchEvent(new CustomEvent('viewshow', { bubbles: true, detail: {} }))")

@@ -556,9 +556,13 @@ function arrows(section) {
     scroller.before(bar);
 }
 function placeHome(home, section) {
-    const all = [...home.children].filter(x => x !== section && !x.classList.contains('hide') && x.childElementCount);
-    // Direkt hinter "Weiterschauen", sonst hinter "Meine Medien".
-    const at = all.find(x => /weiterschauen|continue watching/i.test(x.querySelector('.sectionTitle')?.textContent || '')) || all[0];
+    const all = [...home.children].filter(x => x !== section && x.querySelector('.sectionTitle')), title = x => x.querySelector('.sectionTitle').textContent;
+    // Direkt unter "Weiterschauen", sonst unter "Meine Medien". Das Plugin "Home Screen Sections" nennt die Zeile anders
+    // und ordnet alle Zeilen über CSS, dort erkennt man sie an der Klasse.
+    const at = all.find(x => x.classList.contains('ContinueWatching')) || all.find(x => /weiter ?(schauen|ansehen|sehen)|continue watching/i.test(title(x)))
+        || all.find(x => x.classList.contains('MyMedia')) || all.find(x => !x.classList.contains('hide'));
+    const order = at ? getComputedStyle(at).order : '0';
+    if (section.style.order !== order) section.style.order = order;
     if (at ? at.nextElementSibling === section : section.parentNode === home) return;
     at ? at.after(section) : home.append(section);
     requestAnimationFrame(() => section.hsPfeile?.());
