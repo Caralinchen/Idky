@@ -8,6 +8,14 @@
     "category": "Music",
     "versions": [
       {
+        "version": "1.1.0.0",
+        "changelog": "- Nach dem Einschlaf-Timer geht es beim Weiterhören ein paar Minuten früher los\n- In der letzten Minute des Timers wird es sanft leiser\n- Knopf „Noch 15 Minuten“, auch kurz nach Ablauf des Timers\n- Der Timer startet auf Wunsch abends von selbst\n- Nach langen Pausen geht es 10 bis 30 Sekunden zurück\n- Startseite: Fehlermeldungen der Blätter-Pfeile im Hintergrund behoben",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/Caralinchen/Idky/releases/download/v1.1.0.0/hoerspiele_1.1.0.0.zip",
+        "checksum": "798283e9db40d45f03aadff199404fdf",
+        "timestamp": "2026-12-27T01:28:33Z"
+      },
+      {
         "version": "1.0.0.0",
         "changelog": "- Weiterhören: Folge, Stück und Stelle je Benutzer, auf der Startseite und auf der Seite der Folge\n- Folgen nach Nummer sortiert, danach startet die nächste Folge\n- Einschlaf-Timer, Tempo und 30 Sekunden vor und zurück\n- Playlist „Weiterhören“ für Apps mit eigener Oberfläche, etwa auf dem Fire TV\n- Jede Funktion hat einen eigenen Schalter, für alle und für jeden Benutzer",
         "targetAbi": "12.4.0.0",
